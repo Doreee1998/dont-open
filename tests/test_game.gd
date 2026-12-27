@@ -16,6 +16,7 @@ func run() -> void:
 	check(g.state=="menu","Initial menu")
 	g.muted=true
 	g.start()
+	g.night.director_enabled=false
 	check(g.state=="playing" and g.room==1,"Start in living room")
 	g.watch_tv()
 	check(g.tv_focus and g.tv_screen.visible,"TV view")
@@ -54,7 +55,7 @@ func run() -> void:
 	check(g.room==4 and g.controls.bath_mirror.visible and g.current_scene_index==65,"Bathroom wide scene")
 	g.controls.bath_mirror.pressed.emit()
 	check(g.bath_focus==0 and g.current_scene_index==66,"Mirror closeup")
-	g.night.fear=60
+	g.night.fear=64
 	g.night._sync_fear()
 	g.night.mirror_due=0.1
 	g._process(0.2)
@@ -105,6 +106,7 @@ func run() -> void:
 	g.look()
 	check(g.looking and g.controls.open.visible,"Peephole decision buttons")
 	g.ask(0)
+	g.ask(1)
 	check(g.night.asked[0],"Dialogue question")
 	g.ask(2)
 	check(g.night.asked[2],"Third question")
@@ -144,6 +146,7 @@ func run() -> void:
 	g.night.next_visitor()
 	g.night.phase="visitor"
 	g.night.current=Model.EMPTY.duplicate()
+	g.decision_lock=0
 	g.look()
 	check(g.night.current.kind=="empty","Empty knock")
 	g.decide(false)
@@ -151,14 +154,18 @@ func run() -> void:
 	g.night.phase="visitor"
 	g.night.current=Model.VISITORS[3].duplicate()
 	g.look()
+	g.ask(0)
+	g.ask(1)
+	g.decision_lock=0
 	g.decide(true)
 	check(g.state=="attack","Monster attack")
 	g._process(0.5)
 	check(g.attack_frame==2,"Attack scream close-up frame")
 	g._process(1.2)
-	check(g.state=="end" and g.night.ending=="death","Attack leads to ending")
+	check(g.state=="broadcast" and g.night.ending=="death","Attack leads to ending")
 	var first_seed:int=g.previous_seed
 	g.start()
+	g.night.director_enabled=false
 	check(g.night.rescued==0 and g.previous_seed!=first_seed,"Restart regenerates")
 	check(g.music_available,"Music resource missing")
 	check(g.audio_players.fight.stream!=null and g.ambient.stream!=null,"New audio not loaded")
@@ -168,7 +175,7 @@ func run() -> void:
 	check(g.audio_players.cry_male.stream!=null and g.audio_players.cry_female.stream!=null and g.audio_players.plea_0.stream!=null and g.drip_audio.stream!=null and g.audio_players.rustle.stream!=null,"Alpha 0.5 audio missing")
 	g.night.phase="visitor"
 	g.night.current=Model.VISITORS[0].duplicate()
-	g.night.fear=80
+	g.night.fear=84
 	g.go(0)
 	g.look()
 	g.decide(false)
@@ -182,14 +189,16 @@ func run() -> void:
 	g._process(1.7)
 	check(g.current_scene_index==75,"Second panic face")
 	g._process(2.1)
-	check(g.state=="end" and g.night.ending=="panic","Panic sequence not ending")
+	check(g.state=="broadcast" and g.night.ending=="panic","Panic sequence not ending")
 	g.start()
+	g.night.director_enabled=false
 	g.night.rescued=7
 	g.night.finish()
 	g.show_end()
-	check(g.state=="broadcast" and g.tv_screen.visible and g.broadcast_text.text.contains("семерых"),"Morning TV")
 	g.next_broadcast()
-	check(g.broadcast_page==1 and g.broadcast_text.text.contains("Полиция"),"Morning second report")
+	check(g.state=="broadcast" and g.tv_screen.visible and g.broadcast_text.text.contains("семь"),"Morning TV")
+	g.next_broadcast()
+	check(g.broadcast_page==1 and g.broadcast_text.text.contains("7 из семерых"),"Morning second report")
 	g.next_broadcast()
 	g.next_broadcast()
 	check(g.state=="end","Broadcast completion")

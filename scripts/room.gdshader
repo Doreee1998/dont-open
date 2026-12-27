@@ -19,6 +19,7 @@ uniform bool kitchen_flow=false;
 uniform bool phone_ring=false;
 uniform float mirror_steam=0.0;
 uniform bool balcony_view=false;
+uniform float reduced_effects=0.0;
 float hand(vec2 p,float a,float l,float width){
 	vec2 d=vec2(sin(a),-cos(a));
 	float t=clamp(dot(p,d),0.0,l);
@@ -31,6 +32,7 @@ float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void fragment(){
 	vec2 breathe=vec2(sin(time_value*0.35),cos(time_value*0.27))*0.0014;
 	breathe+=vec2(sin(time_value*79.0),cos(time_value*63.0))*shake;
+	breathe*=1.0-reduced_effects;
 	vec2 u=clamp((UV-0.5)/zoom_value+0.5+breathe,vec2(0.003),vec2(0.997));
 	if(phone_ring){
 		float m=box_mask(u,vec2(0.22,0.20),vec2(0.74,0.49));
@@ -118,7 +120,7 @@ void fragment(){
 	if(fear_level>0.0){
 		float dim=1.0-0.40*smoothstep(0.18,0.97,fear_level);
 		float wav=0.5+0.5*sin(time_value*0.66+sin(time_value*0.31));
-		float flicker=1.0-0.40*smoothstep(0.25,0.87,fear_level)*smoothstep(0.88,0.99,wav);
+		float flicker=1.0-0.40*(1.0-reduced_effects)*smoothstep(0.25,0.87,fear_level)*smoothstep(0.88,0.99,wav);
 		c*=dim*flicker;
 		if(fear_level>=0.999){ c*=0.12; }
 	}

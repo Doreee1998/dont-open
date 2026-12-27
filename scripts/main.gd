@@ -6,6 +6,34 @@ const EXTRA_ATLAS = preload("res://assets/night_extra.webp")
 const CRT_SHADER = preload("res://scripts/crt.gdshader")
 const ROOM_SHADER = preload("res://scripts/room.gdshader")
 const EYE_SHADER = preload("res://scripts/peephole.gdshader")
+const Story=preload("res://scripts/story_08.gd")
+const Preferences=preload("res://scripts/preferences_08.gd")
+const Locale=preload("res://scripts/locale_08.gd")
+const Intro=preload("res://scenes/studio_intro.tscn")
+var prefs:=Preferences.new()
+var music_player:AudioStreamPlayer
+var speech_player:AudioStreamPlayer
+var music_target:=-60.0
+var music_mode:=""
+var intro_scene:Control
+var sub_speaker:Label
+var fear_reason_label:Label
+var subtitle_hold:=0.0
+var event_context:=false
+var fear_seen:=0
+var decision_lock:=0.0
+var fear_notice_left:=0.0
+var autosave_due:=20.0
+var power_mix:=1.0
+var tune_left:=0.0
+var settings_from:="menu"
+var settings_tab:=0
+var result_recorded:=false
+var journal_return:="playing"
+var voice_map:Dictionary={}
+var archive_video:VideoStreamPlayer
+var archive_channel:=-1
+var broadcast_next:Button
 const W := 1280.0
 const H := 720.0
 const INK := Color("#e7dfcf")
@@ -107,6 +135,9 @@ var music_available := false
 var sfx_enabled := true
 
 func _ready() -> void:
+	prefs.load_all()
+	Locale.install()
+	setup_buses()
 	visitors_a=load("res://assets/visitors_a.webp") if ResourceLoader.exists("res://assets/visitors_a.webp") else ATLAS
 	visitors_b=load("res://assets/visitors_b.webp") if ResourceLoader.exists("res://assets/visitors_b.webp") else ATLAS
 	event_atlas=load("res://assets/events_02.webp") if ResourceLoader.exists("res://assets/events_02.webp") else EXTRA_ATLAS
@@ -143,6 +174,13 @@ func _ready() -> void:
 	tv_screen=rect_color(self,Rect2(362,94,550,431),Color.WHITE)
 	tv_screen.material=tv_mat
 	tv_screen.hide()
+	archive_video=VideoStreamPlayer.new()
+	archive_video.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	archive_video.volume_db=-16
+	archive_video.bus="Ambient"
+	archive_video.loop=true
+	archive_video.hide()
+	add_child(archive_video)
 	tv_caption=label(self,Rect2(390,454,500,47),"",19,Color("#e9e6d6"),true)
 	tv_caption.hide()
 	yard_art=YardArt.new()
@@ -167,7 +205,17 @@ func _ready() -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(overlay)
 	setup_audio()
-	show_menu()
+	apply_preferences()
+	if DisplayServer.get_name()=="headless":
+		show_menu()
+	else:
+		state="intro"
+		hud.hide()
+		intro_scene=Intro.instantiate()
+		add_child(intro_scene)
+		intro_scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		intro_scene.finished.connect(show_menu)
+
 
 func rect_color(parent: Node, box: Rect2, c: Color) -> ColorRect:
 	var item := ColorRect.new()
@@ -201,8 +249,8 @@ func style(bg: Color, border: Color, corner: int = 3) -> StyleBoxFlat:
 	s.border_color=border
 	s.set_border_width_all(1)
 	s.set_corner_radius_all(corner)
-	s.content_margin_left=16
-	s.content_margin_right=16
+	s.content_margin_left=8
+	s.content_margin_right=8
 	return s
 
 func panel(parent: Node, box: Rect2, color: Color=Color(0.025,0.026,0.023,0.86)) -> Panel:
@@ -245,7 +293,10 @@ func make_hud() -> void:
 	time_label=label(hud,Rect2(550,5,180,60),"23:00",40,INK,true)
 	alert_label=label(hud,Rect2(780,8,330,33),"",16,GOLD)
 	timer_label=label(hud,Rect2(780,40,330,25),"",17,MUTED)
-	controls.mute=button(hud,Rect2(1140,14,118,48),"ЗВУК",toggle_sound)
+	controls.mute=button(hud,Rect2(1140,14,118,48),tr("menu.pause"),show_pause)
+	controls.journal=button(hud,Rect2(610,87,174,45),"УЛИКИ",show_journal)
+	fear_reason_label=label(hud,Rect2(335,76,270,42),"",15,GOLD,true)
+	fear_reason_label.hide()
 	phone_hint=label(hud,Rect2(925,89,325,47),"",18,GOLD,true)
 	phone_hint.visible=false
 	anomaly_label=label(hud,Rect2(28,144,580,52),"",19,GOLD)
@@ -254,13 +305,14 @@ func make_hud() -> void:
 	tv_status.hide()
 	# Message text is separate from the optical view; no artificial hint over a face.
 	message_panel=panel(hud,Rect2(146,473,988,104),Color(0.022,0.022,0.02,0.88))
-	message=label(message_panel,Rect2(20,5,948,94),"",22,INK,true)
+	sub_speaker=label(message_panel,Rect2(20,3,948,24),"",16,GOLD,true)
+	message=label(message_panel,Rect2(18,24,952,78),"",22,INK,true)
 	action_panel=Control.new()
 	action_panel.position=Vector2(16,586)
 	action_panel.size=Vector2(1248,63)
 	action_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hud.add_child(action_panel)
-	controls.inspect=button(action_panel,Rect2(376,0,496,62),"ПОСМОТРЕТЬ В ГЛАЗОК",look)
+	controls.inspect=button(action_panel,Rect2(376,0,496,62),tr("action.look"),look)
 	controls.tv=button(action_panel,Rect2(0,0,310,62),"СМОТРЕТЬ ТЕЛЕВИЗОР",watch_tv)
 	controls.tv_power=button(action_panel,Rect2(319,0,298,62),"ВЫКЛЮЧИТЬ",toggle_tv)
 	controls.tv_channel=button(action_panel,Rect2(626,0,304,62),"СМЕНИТЬ КАНАЛ",next_channel)
@@ -278,8 +330,8 @@ func make_hud() -> void:
 	controls.q2=button(action_panel,Rect2(156,0,217,62),"ЧТО СЛУЧИЛОСЬ?",func(): ask(1))
 	controls.q3=button(action_panel,Rect2(381,0,208,62),"ПОЧЕМУ КО МНЕ?",func(): ask(2))
 	controls.q4=button(action_panel,Rect2(597,0,198,62),"ЧТО ПУГАЕТ?",func(): ask(3))
-	controls.reject=button(action_panel,Rect2(803,0,215,62),"НЕ ОТКРЫВАТЬ",func(): decide(false))
-	controls.open=button(action_panel,Rect2(1026,0,222,62),"ОТКРЫТЬ ДВЕРЬ",func(): decide(true),true)
+	controls.reject=button(action_panel,Rect2(803,0,215,62),tr("action.reject"),func(): decide(false))
+	controls.open=button(action_panel,Rect2(1026,0,222,62),tr("action.open"),func(): decide(true),true)
 	controls.kitchen_light=button(action_panel,Rect2(0,0,302,62),"СВЕТ",switch_kitchen)
 	controls.kitchen_cup=button(action_panel,Rect2(314,0,302,62),"КРУЖКА",func(): inspect_kitchen(0))
 	controls.kitchen_sink=button(action_panel,Rect2(628,0,302,62),"РАКОВИНА",func(): inspect_kitchen(1))
@@ -349,17 +401,252 @@ func show_menu() -> void:
 	hud.hide()
 	clear_overlay()
 	set_scene(0,false)
-	rect_color(overlay,Rect2(0,0,W,H),Color(0,0,0,0.4))
-	rect_color(overlay,Rect2(0,0,665,H),Color(0.011,0.013,0.012,0.77))
-	label(overlay,Rect2(64,51,550,30),"НОЯБРЬ 2004  /  23:00",20,GOLD)
-	label(overlay,Rect2(60,100,600,185),"DON'T\nOPEN",84,INK)
-	label(overlay,Rect2(65,294,540,96),"За дверью может быть человек.\nА может быть — не человек.",27,MUTED)
-	button(overlay,Rect2(65,421,486,74),"НАЧАТЬ НОЧЬ",start,true)
-	var vfx:=button(overlay,Rect2(65,509,486,56),"ЭФФЕКТЫ НАПАДЕНИЯ: "+("ВКЛ" if attack_vfx else "ВЫКЛ"),func(): attack_vfx=not attack_vfx; show_menu())
-	vfx.add_theme_font_size_override("font_size",17)
-	label(overlay,Rect2(65,585,530,70),"Alpha 0.7   •   Наушники рекомендуются\nРезкие звуки и пугающие сцены.",17,MUTED)
+	dark_flash.color=Color(0,0,0,0)
+	set_music("menu")
+	rect_color(overlay,Rect2(0,0,W,H),Color(0,0,0,0.25))
+	rect_color(overlay,Rect2(0,0,697,H),Color(0.011,0.013,0.012,0.87))
+	label(overlay,Rect2(57,38,610,32),"L+V STUDIO   •   НОЯБРЬ 2004",18,GOLD)
+	label(overlay,Rect2(53,75,620,165),"DON'T
+OPEN",73,INK)
+	label(overlay,Rect2(57,246,602,71),"Не каждый голос за дверью — человек.",23,MUTED)
+	var c:=prefs.read_checkpoint()
+	var resume_available:=not c.is_empty()
+	if resume_available:
+		button(overlay,Rect2(57,329,596,60),tr("menu.continue"),continue_game,true)
+		button(overlay,Rect2(57,397,596,55),tr("menu.new"),start)
+	else:
+		button(overlay,Rect2(57,352,596,72),tr("menu.new"),start,true)
+	button(overlay,Rect2(57,465,290,58),tr("menu.settings"),func(): open_settings("menu"))
+	button(overlay,Rect2(363,465,290,58),tr("menu.rules"),show_rules).add_theme_font_size_override("font_size",17)
+	button(overlay,Rect2(57,531,290,58),tr("menu.endings"),show_endings).add_theme_font_size_override("font_size",17)
+	button(overlay,Rect2(363,531,290,58),tr("menu.about"),show_about)
+	label(overlay,Rect2(57,614,596,60),"Alpha 0.8   •   Наушники рекомендуются
+Содержит тревожные сцены и резкие звуки.",16,MUTED)
+
+func summary_screen(title:String, from_menu:bool=true) -> void:
+	clear_overlay()
+	rect_color(overlay,Rect2(0,0,W,H),Color(0.012,0.016,0.015,0.91))
+	panel(overlay,Rect2(83,36,1114,645),Color(0.027,0.031,0.028,0.98))
+	label(overlay,Rect2(112,48,1056,57),title,31,INK)
+	if from_menu: button(overlay,Rect2(984,603,177,52),tr("menu.back"),show_menu)
+
+func show_rules() -> void:
+	state="menu_panel"
+	summary_screen(tr("menu.rules"))
+	label(overlay,Rect2(125,123,1030,449),"• До утра оставайся в квартире. Стучат люди и двойники.
+• Вглядись в глазок, задай как минимум два вопроса — сравни факты.
+• Настоящие люди помнят своё прошлое; двойники путают детали.
+• Телевизор, телефон и квартира содержат связанные улики.
+• Неправильный отказ повышает страх. Спасение и новые сведения помогают успокоиться.
+• Закрой вызвавший аномалию кран, сотри надпись — один раз за ночь.
+• Журнал сохраняет только то, что уже удалось узнать; пауза останавливает ночь.
+• На страхе 100% или при открытии двери существу ночь проиграна.",24,INK)
+
+func show_about() -> void:
+	state="menu_panel"
+	summary_screen("DON'T OPEN  /  L+V STUDIO")
+	label(overlay,Rect2(125,130,1025,350),"Оригинальный психологический хоррор
+Липовая улица, дом №17, квартира №46.
+
+Ноябрь 2004 года. Город погружён во тьму.
+Никогда не полагайся лишь на лицо за дверью.
+
+История, персонажи и стилизованные телепередачи вымышлены.
+Alpha 0.8 • Работает офлайн.",26,INK)
+
+func show_endings() -> void:
+	state="menu_panel"
+	summary_screen(tr("menu.endings"))
+	for i in range(Story.ENDINGS.keys().size()):
+		var key:String=Story.ENDINGS.keys()[i]
+		var unlocked:=prefs.endings.has(key)
+		var y:=117+(i/2)*108
+		var x:=122+(i%2)*535
+		panel(overlay,Rect2(x,y,510,91),Color(0.08,0.085,0.074,1))
+		label(overlay,Rect2(x+17,y+5,475,45),Story.ENDINGS[key][0] if unlocked else "НЕ ОТКРЫТО",22,GOLD if unlocked else MUTED)
+		label(overlay,Rect2(x+17,y+47,475,35),("Пройдено: %d"%int(prefs.endings[key])) if unlocked else "Продолжай исследовать ночь",16,MUTED)
+
+func show_pause() -> void:
+	if state!="playing" or night.phase=="panic_pending": return
+	state="paused"
+	hud.hide()
+	suspend_audio(true)
+	summary_screen(tr("menu.pause"),false)
+	label(overlay,Rect2(125,127,1030,65),"Ночь остановлена  •  "+night.clock(),25,GOLD,true)
+	button(overlay,Rect2(365,228,550,70),tr("pause.resume"),resume_pause,true)
+	button(overlay,Rect2(365,309,550,63),tr("menu.settings"),func(): open_settings("paused"))
+	button(overlay,Rect2(365,383,550,63),tr("journal.title"),show_journal)
+	button(overlay,Rect2(365,457,550,63),tr("pause.save"),func(): save_checkpoint(); show_menu())
+	label(overlay,Rect2(200,564,880,45),"Текущее состояние ночи сохраняется локально.",18,MUTED,true)
+
+func resume_pause() -> void:
+	clear_overlay()
+	state="playing"
+	hud.show()
+	suspend_audio(false)
+	sync_audio()
+	refresh()
+
+func open_settings(origin:String) -> void:
+	settings_from=origin
+	settings_tab=0
+	render_settings()
+
+func settings_back() -> void:
+	prefs.save()
+	if settings_from=="paused":
+		state="playing"
+		show_pause()
+	else: show_menu()
+
+func setting_slider(key:String, title:String, y:float, minv:float=0,maxv:float=1,step:float=.05)->void:
+	label(overlay,Rect2(142,y,315,52),title,22,INK)
+	var bar:=HSlider.new()
+	bar.min_value=minv
+	bar.max_value=maxv
+	bar.step=step
+	bar.value=float(prefs.values[key])
+	bar.position=Vector2(462,y+10)
+	bar.size=Vector2(545,36)
+	overlay.add_child(bar)
+	var amount:=label(overlay,Rect2(1018,y,126,52),str(int(bar.value)) if key=="text_size" else "%d%%"%roundi(bar.value*100),21,GOLD,true)
+	bar.value_changed.connect(func(value:float):
+		prefs.values[key]=int(value) if key=="text_size" else value
+		amount.text=str(int(value)) if key=="text_size" else "%d%%"%roundi(value*100)
+		apply_preferences()
+		prefs.save()
+	)
+
+func setting_check(key:String,title:String,y:float)->void:
+	var b:=button(overlay,Rect2(142,y,1002,57),title+"   •   "+("ВКЛ" if prefs.values[key] else "ВЫКЛ"),func():
+		prefs.values[key]=not prefs.values[key]
+		apply_preferences()
+		prefs.save()
+		render_settings()
+	)
+	b.add_theme_font_size_override("font_size",22)
+
+func render_settings() -> void:
+	state="settings"
+	summary_screen(tr("menu.settings"),false)
+	var tabs:=["settings.audio","settings.language","settings.access"]
+	for i in range(3):
+		var idx:=i
+		button(overlay,Rect2(142+i*336,111,320,51),tr(tabs[i]),func(): settings_tab=idx; render_settings(),idx==settings_tab)
+	match settings_tab:
+		0:
+			setting_slider("master","Общая громкость",181)
+			setting_slider("music","Музыка",251)
+			setting_slider("voices","Голоса",321)
+			setting_slider("ambient","Окружение",391)
+			setting_slider("sfx","Эффекты",461)
+		1:
+			label(overlay,Rect2(142,204,1000,140),"Русский  •  выбран
+Другие языки появятся после готовой локализации.",26,INK,true)
+		2:
+			setting_check("subtitles","Субтитры озвученных реплик",177)
+			setting_check("captions","Расширенные звуковые подсказки",243)
+			setting_slider("text_size","Размер текста",313,18,25,1)
+			setting_slider("opacity","Непрозрачность панели",372,.55,1,.05)
+			setting_check("contrast","Повышенный контраст",431)
+			setting_check("reduced","Меньше вспышек, движения и резких звуков",497)
+	button(overlay,Rect2(963,605,181,53),tr("menu.back"),settings_back)
+
+func show_journal() -> void:
+	if state not in ["playing","paused"]: return
+	journal_return=state
+	state="journal"
+	hud.hide()
+	suspend_audio(true)
+	summary_screen(tr("journal.title"),false)
+	var scroll:=ScrollContainer.new()
+	scroll.position=Vector2(125,125)
+	scroll.size=Vector2(1030,456)
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	overlay.add_child(scroll)
+	var rows:=VBoxContainer.new()
+	rows.custom_minimum_size.x=1008
+	rows.add_theme_constant_override("separation",15)
+	scroll.add_child(rows)
+	if night.journal.is_empty():
+		var empty:=Label.new()
+		empty.text="Пока нет записей. Проверяй телевизор, телефон, записки и вопросы посетителям."
+		empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		empty.add_theme_font_size_override("font_size",23)
+		rows.add_child(empty)
+	else:
+		for line in night.journal:
+			var row:=Label.new()
+			row.text=line
+			row.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			row.add_theme_font_size_override("font_size",int(prefs.values.text_size))
+			row.add_theme_color_override("font_color",INK)
+			rows.add_child(row)
+	button(overlay,Rect2(963,605,181,53),tr("menu.back"),func():
+		if journal_return=="paused":
+			state="playing"
+			show_pause()
+		else: resume_pause()
+	)
+
+func save_checkpoint() -> void:
+	if state not in ["playing","paused"] or night.phase not in ["waiting","visitor","incident"]: return
+	prefs.write_checkpoint({"night":night.snapshot(),"room":room,"looking":looking,"kitchen_focus":kitchen_focus,"bath_focus":bath_focus,"balcony_outside":balcony_outside,"tv_focus":tv_focus})
+
+func continue_game() -> void:
+	var data:=prefs.read_checkpoint()
+	if data.is_empty() or not night.restore(data.get("night",{})):
+		prefs.clear_checkpoint()
+		show_menu()
+		return
+	clear_overlay()
+	stop_audio()
+	music_target=-60.0
+	state="playing"
+	room=int(data.get("room",1))
+	looking=bool(data.get("looking",false))
+	kitchen_focus=int(data.get("kitchen_focus",-1))
+	bath_focus=int(data.get("bath_focus",-1))
+	tv_focus=bool(data.get("tv_focus",false))
+	balcony_outside=bool(data.get("balcony_outside",false))
+	close_phone_panel()
+	hud.show()
+	result_recorded=false
+	decision_lock=0.0
+	tune_left=0.0
+	subtitle_hold=0.0
+	event_context=false
+	power_mix=1.0 if night.tv_on else 0.0
+	autosave_due=20.0
+	fear_seen=night.fear_revision
+	if looking:
+		look()
+	else:
+		var cell:=room
+		match room:
+			1: cell=34 if tv_focus else 1
+			2: cell=phone_scene()
+			3: cell=61 if kitchen_focus<0 else [63,77 if night.kitchen_tap else 62,window_cell()][kitchen_focus]
+			4: cell=bath_scene()
+			5: cell=85
+		set_scene(cell,false)
+		set_message("Ночь продолжается. "+night.clock())
+	if not muted:
+		ambient.play()
+		sync_audio()
+	refresh()
 
 func start() -> void:
+	prefs.clear_checkpoint()
+	result_recorded=false
+	decision_lock=0.0
+	tune_left=0.0
+	subtitle_hold=0.0
+	event_context=false
+	power_mix=1.0
+	fear_seen=0
+	autosave_due=20.0
+	music_target=-60.0
 	var run_seed:=int(Time.get_unix_time_from_system()*1000000) ^ randi()
 	if run_seed==previous_seed:
 		run_seed+=1
@@ -404,9 +691,23 @@ func start() -> void:
 		ambient.play()
 		sync_audio()
 	refresh()
+	save_checkpoint()
 
-func set_message(value:String) -> void:
+func set_message(value:String,speaker:String="") -> void:
+	if event_context and subtitle_hold>0.0 and speaker.is_empty(): return
+	if speaker.is_empty() and is_instance_valid(speech_player): speech_player.stop()
 	message.text=value
+	sub_speaker.text=speaker
+	message.position.y=7 if speaker.is_empty() else 25
+	message.size.y=94 if speaker.is_empty() else 77
+	message_panel.show()
+	subtitle_hold=clampf(float(value.length())/18.0+1.4,2.3,12.0) if not speaker.is_empty() else 0.0
+	if not speaker.is_empty():
+		night.note("heard_"+str(value.hash()),speaker+": "+value)
+		play_voice(value)
+		if speech_player.playing and not prefs.values.subtitles:
+			message_panel.hide()
+
 
 func set_scene(cell_index: int, optical: bool) -> void:
 	current_scene_index=cell_index
@@ -503,14 +804,32 @@ func set_scene(cell_index: int, optical: bool) -> void:
 	yard_art.mode=2 if cell_index==85 else (1 if cell_index in [69,70,71,72] else 0)
 	update_crt()
 
+func update_archive() -> void:
+	if not is_instance_valid(archive_video): return
+	var candidate:int=night.tv_channel if state=="playing" and room==1 and tv_focus and night.tv_on and night.tv_fault_left<=0 and night.fear<60 else -1
+	if candidate==archive_channel: return
+	archive_channel=candidate
+	archive_video.stop()
+	tv_mat.set_shader_parameter("archive_active",false)
+	var names:Dictionary={1:"culture",4:"cartoon",5:"documentary"}
+	if not names.has(candidate): return
+	var path:String="res://assets/archives/"+names[candidate]+".ogv"
+	if not ResourceLoader.exists(path): return
+	archive_video.stream=load(path)
+	archive_video.play()
+	tv_mat.set_shader_parameter("archive_tex",archive_video.get_video_texture())
+	tv_mat.set_shader_parameter("archive_active",true)
+
 func update_crt() -> void:
+	update_archive()
 	var show:=state=="playing" and room==1
-	tv_screen.visible=show and (tv_focus or night.tv_on)
+	tv_screen.visible=show and (tv_focus or night.tv_on or power_mix>0.01)
 	tv_caption.visible=show and tv_focus and night.tv_on and night.tv_fault_left<=0
 	if show:
 		tv_screen.position=Vector2(362,94) if tv_focus else Vector2(1109,353)
 		tv_screen.size=Vector2(550,431) if tv_focus else Vector2(114,136)
 		tv_mat.set_shader_parameter("powered",night.tv_on)
+		tv_mat.set_shader_parameter("bulletin",false)
 		tv_mat.set_shader_parameter("channel",2 if night.tv_fault_left>0 else night.tv_channel)
 		tv_mat.set_shader_parameter("news_frame",NightModel.NEWS_FRAMES[night.news_index])
 		match night.tv_channel:
@@ -518,11 +837,17 @@ func update_crt() -> void:
 			1: tv_caption.text="АРХИВ  •  1978"
 			2: tv_caption.text=""
 			3: tv_caption.text="ЭКСТРЕННОЕ СООБЩЕНИЕ"
+			4: tv_caption.text="МУЛЬТФИЛЬМ • ФОНАРИК"
+			5: tv_caption.text="АРХИВ • 1978"
+			6: tv_caption.text="ПРОГНОЗ ПОГОДЫ"
 
 func go(next_room:int) -> void:
 	if state!="playing" or night.phase=="panic_pending": return
 	var changed:=next_room!=room or looking or tv_focus or kitchen_focus>=0 or bath_focus>=0
 	room=next_room
+	if changed:
+		speech_player.stop()
+		subtitle_hold=0.0
 	close_phone_panel()
 	looking=false
 	tv_focus=false
@@ -612,7 +937,7 @@ func apply_kitchen_light() -> void:
 		room_mat.set_shader_parameter("brightness",1.06)
 		return
 	var value:=1.06 if night.kitchen_light_on else 0.18
-	if night.kitchen_flicker>0.0:
+	if night.kitchen_flicker>0.0 and not prefs.values.reduced:
 		# A slow irregular dimming rather than intense full-screen flashes.
 		value=0.38+0.60*absf(sin(visual_time*3.7))
 	room_mat.set_shader_parameter("brightness",value)
@@ -674,7 +999,7 @@ func look() -> void:
 			flicker_left=night.rng.randf_range(0.6,1.5)
 		if night.phase=="visitor" and night.current.kind!="empty" and night.rng.randf()<0.14:
 			approach_left=1.4
-		set_message(night.current.intro+(" В чужих голосах слышится странное эхо." if night.phase=="incident" else ""))
+		set_message(night.current.intro+(" В чужих голосах слышится странное эхо." if night.phase=="incident" else ""),"Посетитель" if night.phase=="visitor" and night.current.kind!="empty" else "")
 	else:
 		set_message("Пустая лестничная площадка. Старое стекло искажает изображение.")
 	set_scene(idx,true)
@@ -685,7 +1010,7 @@ func ask(which:int) -> void:
 		return
 	var text:=night.ask(which)
 	if not text.is_empty():
-		set_message(text)
+		set_message(text,night.current.name if night.asked[0] else "Посетитель")
 		refresh()
 
 func watch_tv() -> void:
@@ -697,7 +1022,7 @@ func watch_tv() -> void:
 	else:
 		tv_focus=true
 		set_scene(34,false)
-		set_message(night.tv_read())
+		set_message(night.tv_read(),"Телевизор")
 	refresh()
 
 func toggle_tv() -> void:
@@ -711,9 +1036,10 @@ func toggle_tv() -> void:
 	refresh()
 
 func next_channel() -> void:
-	if state!="playing" or room!=1 or not night.tv_on or night.tv_fault_left>0: return
+	if state!="playing" or room!=1 or not night.tv_on or night.tv_fault_left>0 or tune_left>0: return
+	tune_left=0.65
 	play_effect("static")
-	set_message(night.tv_next())
+	set_message(night.tv_next(),"Телевизор")
 	if not tv_focus:
 		tv_focus=true
 		set_scene(34,false)
@@ -732,7 +1058,7 @@ func answer() -> void:
 		play_effect("receiver")
 		set_message("Трубка положена. Телефон снова может принимать звонки.")
 	else:
-		set_message(night.answer_phone())
+		set_message(night.answer_phone(),night.phone_identity if not night.phone_identity.is_empty() else "Телефон")
 		phone_audio.stop()
 		phone_sound()
 	set_scene(phone_scene(),false)
@@ -744,14 +1070,14 @@ func phone_sound() -> void:
 func phone_query(which:int) -> void:
 	if state!="playing" or room!=2 or not night.phone_off_hook: return
 	close_phone_panel()
-	set_message(night.phone_query(which))
+	set_message(night.phone_query(which),night.phone_identity if not night.phone_identity.is_empty() else "Телефон")
 	phone_sound()
 	refresh()
 
 func dial_phone(number:String) -> void:
 	if state!="playing" or room!=2 or not night.phone_off_hook: return
 	close_phone_panel()
-	set_message(night.dial(number))
+	set_message(night.dial(number),night.phone_identity if not night.phone_identity.is_empty() else "Телефон")
 	set_scene(phone_scene(),false)
 	phone_sound()
 	refresh()
@@ -803,8 +1129,12 @@ func show_phone_log() -> void:
 	phone_panel.show()
 
 func decide(allow:bool) -> void:
-	if state!="playing" or not looking:
+	if state!="playing" or not looking or decision_lock>0.0:
 		return
+	if allow and night.phase=="visitor" and night.current.kind!="empty" and not (night.asked[0] and night.asked[1]):
+		set_message("Сначала спроси, кто это, и что произошло. Сравни детали.")
+		return
+	decision_lock=0.45
 	var result:=night.decide(allow)
 	if result=="death":
 		begin_attack()
@@ -819,14 +1149,16 @@ func decide(allow:bool) -> void:
 	set_scene(0,false)
 	match result:
 		"saved":
-			set_message("Человек вошёл и укрылся в квартире. Дверь снова заперта.")
+			set_message("Человек вошёл, с облегчением выдохнул. Ты снова запираешь дверь.")
 		"closed","human_rejected":
 			set_message("Ты оставил дверь запертой.")
 		"empty":
 			set_message("На лестнице никого. Ты снова запираешь дверь.")
 	refresh()
+	save_checkpoint()
 
 func begin_attack() -> void:
+	prefs.clear_checkpoint()
 	state="attack"
 	mirror_writing.hide()
 	close_phone_panel()
@@ -836,12 +1168,13 @@ func begin_attack() -> void:
 	set_scene(44,false)
 	attack_timer=0.0
 	attack_frame=0
-	if attack_vfx:
+	if attack_vfx and not prefs.values.reduced:
 		play_effect("attack")
 	else:
 		show_end()
 
 func begin_panic() -> void:
+	prefs.clear_checkpoint()
 	state="panic"
 	mirror_writing.hide()
 	close_phone_panel()
@@ -852,13 +1185,14 @@ func begin_panic() -> void:
 	panic_frame=0
 	set_scene(73,false)
 	dark_flash.color=Color(0,0,0,0)
-	if not attack_vfx: show_end()
+	if not attack_vfx or prefs.values.reduced: show_end()
 
 func show_end() -> void:
-	if night.phase=="finished":
-		show_broadcast()
-		return
-	show_results()
+	prefs.clear_checkpoint()
+	if not result_recorded:
+		prefs.unlock(night.ending)
+		result_recorded=true
+	show_broadcast()
 
 func show_broadcast() -> void:
 	state="broadcast"
@@ -871,8 +1205,9 @@ func show_broadcast() -> void:
 	set_scene(34,false)
 	rect_color(overlay,Rect2(0,0,W,H),Color(0.006,0.011,0.012,0.28))
 	broadcast_lines=night.morning_report()
-	broadcast_page=0
+	broadcast_page=-1
 	broadcast_time=0.0
+	set_music("news")
 	# News is displayed within photographed CRT; subtitles remain outside it for readability.
 	tv_screen.show()
 	tv_screen.position=Vector2(362,94)
@@ -880,31 +1215,43 @@ func show_broadcast() -> void:
 	tv_mat.set_shader_parameter("powered",true)
 	tv_mat.set_shader_parameter("channel",0)
 	tv_mat.set_shader_parameter("news_frame",3)
+	tv_mat.set_shader_parameter("power_mix",1.0)
+	tv_mat.set_shader_parameter("bulletin",true)
 	broadcast_title=label(overlay,Rect2(382,100,510,42),"МЕСТНЫЕ НОВОСТИ  •  06:00",19,Color("#e2e8d7"),true)
 	panel(overlay,Rect2(107,522,1066,118),Color(0.018,0.022,0.022,0.96))
-	broadcast_text=label(overlay,Rect2(127,525,1026,112),broadcast_lines[0],24,INK,true)
-	button(overlay,Rect2(72,650,540,58),"СЛЕДУЮЩИЙ СЮЖЕТ",next_broadcast,true)
+	broadcast_text=label(overlay,Rect2(127,525,1026,112),"В эфире — утренний выпуск.",24,INK,true)
+	broadcast_next=button(overlay,Rect2(72,650,540,58),"ПРОПУСТИТЬ ЗАСТАВКУ",next_broadcast,true)
 	button(overlay,Rect2(668,650,540,58),"ИТОГИ НОЧИ",show_results)
 
 func next_broadcast() -> void:
 	if state!="broadcast": return
+	speech_player.stop()
 	broadcast_page+=1
 	broadcast_time=0
 	if broadcast_page>=broadcast_lines.size():
 		show_results()
 		return
 	broadcast_text.text=broadcast_lines[broadcast_page]
+	broadcast_next.text="СЛЕДУЮЩИЙ СЮЖЕТ"
+	if broadcast_page==0:
+		music_target=-60.0
+		play_voice(broadcast_lines[0])
 	broadcast_title.text="МЕСТНЫЕ НОВОСТИ  •  06:0"+str(int(broadcast_page==2))
 	tv_mat.set_shader_parameter("news_frame",[3,0,3][broadcast_page])
 
 func show_results() -> void:
 	state="end"
+	if not result_recorded:
+		prefs.unlock(night.ending)
+		result_recorded=true
+	prefs.clear_checkpoint()
 	mirror_writing.hide()
 	yard_art.hide()
 	close_phone_panel()
 	looking=false
 	hud.hide()
 	stop_audio()
+	set_music("dawn")
 	clear_overlay()
 	dark_flash.color=Color(0,0,0,0)
 	set_scene(0,false)
@@ -912,6 +1259,9 @@ func show_results() -> void:
 	var heading:="ТЫ НЕ ДОЖИЛ ДО УТРА"
 	var detail:="Дверь открылась. Не человек."
 	match night.ending:
+		"secret":
+			heading="РАССВЕТ • СИГНАЛ ПРЕРВАН"
+			detail="Ты сопоставил архив, звонок и записку. Контрольная линия №46 остановлена."
 		"panic":
 			heading="ТЫ НЕ ВЫДЕРЖАЛ"
 			detail="Страх поглотил тебя. Квартира погрузилась во тьму."
@@ -930,7 +1280,7 @@ func show_results() -> void:
 		"alone":
 			heading="РАССВЕТ • ОДИНОЧЕСТВО"
 			detail="Ты остался один. Никто из посетителей не получил помощи."
-	label(overlay,Rect2(75,45,1130,36),"DON'T OPEN  /  ALPHA 0.7",19,MUTED,true)
+	label(overlay,Rect2(75,45,1130,36),"DON'T OPEN  /  ALPHA 0.8",19,MUTED,true)
 	label(overlay,Rect2(65,88,1150,85),heading,44,Color("#cc8d85") if night.ending in ["death","panic"] else GOLD,true)
 	label(overlay,Rect2(144,176,992,96),detail,26,INK,true)
 	label(overlay,Rect2(90,272,1100,50),"Спасено: %d / 7  •  Потеряно: %d  •  Улики: %d / 7" % [night.rescued,night.rejected,night.clue_count()],25,MUTED,true)
@@ -947,6 +1297,11 @@ func refresh() -> void:
 	room_label.text=("ГЛАЗОК" if looking else ["ПРИХОЖАЯ","ГОСТИНАЯ","СПАЛЬНЯ","КУХНЯ","ВАННАЯ","БАЛКОН"][room])
 	progress_label.text="Спасено: %d    Улики: %d/7" % [night.rescued,night.clue_count()]
 	fear_label.text="СТРАХ %d%%"%night.fear
+	if fear_seen!=night.fear_revision:
+		fear_seen=night.fear_revision
+		fear_reason_label.text=("%+d%%  "%night.fear_change)+night.fear_reason
+		fear_reason_label.show()
+		fear_notice_left=4.5
 	fear_fill.size.x=182.0*float(night.fear)/100.0
 	fear_fill.color=Color("#b94c3c") if night.fear>=75 else (Color("#b88751") if night.fear>=25 else Color("#76806a"))
 	time_label.text=night.clock()
@@ -994,13 +1349,13 @@ func refresh() -> void:
 	controls.balcony_step.text="ВЕРНУТЬСЯ В КОМНАТУ" if balcony_outside else "ВЫЙТИ НА БАЛКОН"
 	controls.balcony_step.disabled=not night.balcony_open and not balcony_outside
 	tv_body.visible=room==1 and tv_focus
-	controls.body_channel.disabled=not night.tv_on or night.tv_fault_left>0
+	controls.body_channel.disabled=not night.tv_on or night.tv_fault_left>0 or tune_left>0
 	controls.body_power_label.text="ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ"
 	message_panel.position.y=545 if tv_focus else 473
-	message.add_theme_font_size_override("font_size",20 if tv_focus else 22)
+	message.add_theme_font_size_override("font_size",mini(int(prefs.values.text_size),19) if message.text.length()>205 else (mini(int(prefs.values.text_size),22) if tv_focus else int(prefs.values.text_size)))
 	controls.tv.text="НАЗАД ОТ ТЕЛЕВИЗОРА" if tv_focus else "СМОТРЕТЬ ТЕЛЕВИЗОР"
 	controls.tv_power.text="ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ"
-	controls.tv_channel.disabled=not night.tv_on or night.tv_fault_left>0
+	controls.tv_channel.disabled=not night.tv_on or night.tv_fault_left>0 or tune_left>0
 	for key in ["phone","phone_q1","phone_q2","dial_help","phone_log"]: controls[key].visible=room==2
 	controls.phone.text="ПОЛОЖИТЬ ТРУБКУ" if night.phone_off_hook else "СНЯТЬ ТРУБКУ"
 	controls.dial_help.disabled=not night.phone_off_hook
@@ -1014,7 +1369,7 @@ func refresh() -> void:
 	controls.q2.text="ЧТО СЛУЧИЛОСЬ?  •" if night.asked[1] else "ЧТО СЛУЧИЛОСЬ?"
 	controls.q3.text="ПОЧЕМУ КО МНЕ?  •" if night.asked[2] else "ПОЧЕМУ КО МНЕ?"
 	controls.q4.text="ЧТО ПУГАЕТ?  •" if night.asked[3] else "ЧТО ПУГАЕТ?"
-	controls.mute.text="БЕЗ ЗВУКА" if muted else "ЗВУК"
+	controls.mute.text=tr("menu.pause")
 	action_panel.visible=night.phase!="panic_pending"
 	if night.phase=="panic_pending":
 		alert_label.text="СВЕТ ПОГАС"
@@ -1023,7 +1378,68 @@ func refresh() -> void:
 		close_phone_panel()
 		for nav in nav_buttons: nav.disabled=true
 
+	if controls.open.visible:
+		controls.open.disabled=decision_lock>0.0 or (night.current.kind!="empty" and not (night.asked[0] and night.asked[1]))
+	controls.journal.disabled=night.phase=="panic_pending"
+
+func setup_buses() -> void:
+	for bus in ["Music","Voices","Ambient","SFX"]:
+		if AudioServer.get_bus_index(bus)<0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.get_bus_count()-1,bus)
+	var master:=AudioServer.get_bus_index("Master")
+	if AudioServer.get_bus_effect_count(master)==0:
+		var limiter:=AudioEffectLimiter.new()
+		limiter.ceiling_db=-1.0
+		AudioServer.add_bus_effect(master,limiter)
+
+func volume_db(value:float)->float:
+	return -80.0 if value<=.001 else linear_to_db(value)
+
+func apply_preferences() -> void:
+	for pair in [["Master","master"],["Music","music"],["Voices","voices"],["Ambient","ambient"],["SFX","sfx"]]:
+		var bus:=AudioServer.get_bus_index(pair[0])
+		if bus>=0: AudioServer.set_bus_volume_db(bus,volume_db(float(prefs.values[pair[1]]))-(3.0 if pair[0]=="Master" else 0.0))
+	if is_instance_valid(message_panel):
+		message_panel.add_theme_stylebox_override("panel",style(Color(0.012,0.015,0.014,float(prefs.values.opacity)),Color("#6b695c") if prefs.values.contrast else Color(0.45,0.43,0.36,.36),7))
+		message.add_theme_font_size_override("font_size",int(prefs.values.text_size))
+		message.add_theme_color_override("font_color",Color.WHITE if prefs.values.contrast else INK)
+	if is_instance_valid(room_mat): room_mat.set_shader_parameter("reduced_effects",float(prefs.values.reduced))
+	if is_instance_valid(tv_mat): tv_mat.set_shader_parameter("reduced_effects",float(prefs.values.reduced))
+	attack_vfx=not prefs.values.reduced
+
+func suspend_audio(on:bool) -> void:
+	if is_instance_valid(archive_video): archive_video.paused=on
+	for p in [ambient,phone_audio,tv_audio,clock_audio,flies_audio,drip_audio,water_audio,speech_player]:
+		if is_instance_valid(p): p.stream_paused=on
+	for p in audio_players.values(): p.stream_paused=on
+
+func set_music(which:String) -> void:
+	if not is_instance_valid(music_player): return
+	if music_mode!=which or not music_player.playing:
+		music_player.stop()
+		music_mode=which
+		music_player.stream=stream_or("res://assets/"+which+"_08.ogg")
+		if music_player.stream is AudioStreamOggVorbis: music_player.stream.loop=which=="menu"
+		music_player.volume_db=-32.0
+		if music_player.stream and not muted: music_player.play()
+	music_target=-5.0 if which=="menu" else -7.0
+
+func play_voice(value:String) -> void:
+	if not is_instance_valid(speech_player): return
+	speech_player.stop()
+	var clip:String=voice_map.get(value,"")
+	if clip.is_empty() or muted: return
+	var stream:=stream_or("res://assets/voice08/"+clip+".ogg")
+	if stream==null: return
+	speech_player.stream=stream
+	speech_player.volume_db=-4
+	speech_player.play()
+	subtitle_hold=maxf(subtitle_hold,stream.get_length())
+
 func stop_audio() -> void:
+	suspend_audio(false)
+	if is_instance_valid(speech_player): speech_player.stop()
 	if is_instance_valid(ambient): ambient.stop()
 	if is_instance_valid(phone_audio): phone_audio.stop()
 	if is_instance_valid(tv_audio): tv_audio.stop()
@@ -1049,35 +1465,66 @@ func stream_or(path:String,fallback:String="") -> AudioStream:
 	return null
 
 func setup_audio() -> void:
+	music_player=AudioStreamPlayer.new()
+	music_player.bus="Music"
+	add_child(music_player)
+	speech_player=AudioStreamPlayer.new()
+	speech_player.bus="Voices"
+	add_child(speech_player)
+	voice_map={Story.PHONE_INTRO:"phone_intro",Story.PHONE_ORIGIN:"phone_origin",Story.PHONE_SAFETY:"phone_safety",Story.PHONE_SECRET:"phone_secret"}
+	for entry in Story.ENDINGS.values(): voice_map[entry[1]]=entry[2]
+	voice_map["Свет у вас горит? Я с верхнего этажа."]="older_f_0"
+	voice_map["Анна Николаевна Соколова. Сын отвёз меня домой утром и уехал в область. Мне 69, работаю: бывшая воспитательница."]="older_f_1"
+	voice_map["На лестнице вдруг услышала его голос, хотя он далеко."]="older_f_2"
+	voice_map["Сын только что поднялся со мной, теперь ждёт внизу."]="older_f_3"
+	voice_map["Можно поговорить? Только не молчите."]="young_f_0"
+	voice_map["Соня Котова. Я ехала к подруге, она в другом городе на практике. Мне 25, работаю: студентка медучилища."]="young_f_1"
+	voice_map["Её голос прозвучал из незнакомой квартиры."]="young_f_2"
+	voice_map["Подруга встретила меня у подъезда и ушла купить хлеб."]="young_f_3"
+	voice_map["Не пугайтесь, я с соседней улицы."]="young_m_0"
+	voice_map["Дмитрий Чернов. Брат увёз мою собаку на дачу ещё вчера. Мне 30, работаю: водитель."]="young_m_1"
+	voice_map["Во дворе услышал её лай прямо из пустой машины."]="young_m_2"
+	voice_map["Собака шла со мной, я оставил её возле подъезда."]="young_m_3"
+	voice_map["Сосед, это ненормально. Слышите?"]="older_m_0"
+	voice_map["Аркадий Сафонов. Дежурил у гаражей, сменщик забрал фонарь на рассвете. Мне 62, работаю: сторож."]="older_m_1"
+	voice_map["В запертой будке вдруг загорелся свет и позвал меня."]="older_m_2"
+	voice_map["Я сам включил тот фонарь перед уходом из будки."]="older_m_3"
 	ambient=AudioStreamPlayer.new()
 	ambient.stream=stream_or("res://assets/rain_02.ogg","res://assets/ambient.ogg")
 	ambient.volume_db=-22
+	ambient.bus="Ambient"
 	add_child(ambient)
 	ambient.finished.connect(func(): if state=="playing" and not muted: ambient.play())
 	phone_audio=AudioStreamPlayer.new()
 	phone_audio.stream=stream_or("res://assets/phone_02.ogg","res://assets/phone.ogg")
 	phone_audio.volume_db=-12
+	phone_audio.bus="SFX"
 	add_child(phone_audio)
 	phone_audio.finished.connect(func(): if night.ring_active and state=="playing" and not muted: phone_audio.play())
 	tv_audio=AudioStreamPlayer.new()
+	tv_audio.bus="Ambient"
 	add_child(tv_audio)
 	tv_audio.finished.connect(func(): if state=="playing" and not muted and night.tv_on and tv_audio.stream!=null: tv_audio.play())
 	clock_audio=AudioStreamPlayer.new()
 	clock_audio.stream=stream_or("res://assets/clock_03.ogg")
+	clock_audio.bus="Ambient"
 	add_child(clock_audio)
 	clock_audio.finished.connect(func(): if state=="playing" and not muted: clock_audio.play())
 	flies_audio=AudioStreamPlayer.new()
 	flies_audio.stream=stream_or("res://assets/flies_04.ogg")
 	flies_audio.volume_db=-17
+	flies_audio.bus="Ambient"
 	add_child(flies_audio)
 	flies_audio.finished.connect(func(): if state=="playing" and not muted and room==3: flies_audio.play())
 	drip_audio=AudioStreamPlayer.new()
 	drip_audio.stream=stream_or("res://assets/drip_05.ogg")
 	drip_audio.volume_db=-9
+	drip_audio.bus="Ambient"
 	add_child(drip_audio)
 	drip_audio.finished.connect(func(): if state=="playing" and not muted and room==4: drip_audio.play())
 	water_audio=AudioStreamPlayer.new()
 	water_audio.stream=stream_or("res://assets/water_06.ogg","res://assets/drip_05.ogg")
+	water_audio.bus="Ambient"
 	add_child(water_audio)
 	water_audio.finished.connect(func(): if state=="playing" and not muted and (night.bath_tap>0 or night.kitchen_tap): water_audio.play())
 	music_available=ResourceLoader.exists("res://assets/tv_archive.ogg")
@@ -1088,6 +1535,7 @@ func setup_audio() -> void:
 		var fallback: String=fallbacks.get(key,"")
 		player.stream=stream_or("res://assets/%s.ogg"%names[key],"res://assets/%s.ogg"%fallback if not fallback.is_empty() else "")
 		player.volume_db=-12 if key!="attack" else -9
+		player.bus="Voices" if key.begins_with("plea_") else "SFX"
 		add_child(player)
 		audio_players[key]=player
 
@@ -1136,10 +1584,11 @@ func play_effect(effect:String) -> void:
 		return
 	match effect:
 		"knock":
-			player.volume_db=0 if room==0 else -4
+			player.volume_db=(-3 if room==0 else -9)-(8.0 if prefs.values.reduced else 0.0)
+			player.pitch_scale=0.94+night.rng.randf()*0.12
 			knock_duck=3.0
 			sync_audio()
-		"attack": player.volume_db=-5
+		"attack": player.volume_db=-5 if not prefs.values.reduced else -20
 		"rustle": player.volume_db=-7
 		"creak": player.volume_db=-5 if room==0 else -10
 		"cup": player.volume_db=-5 if room==3 else -21
@@ -1155,13 +1604,20 @@ func play_effect(effect:String) -> void:
 	player.play()
 
 func _process(delta:float) -> void:
+	if is_instance_valid(music_player) and music_player.playing:
+		music_player.volume_db=move_toward(music_player.volume_db,music_target,delta*32.0)
+		if music_target<=-59.0 and music_player.volume_db<=-59.0: music_player.stop()
 	if state=="broadcast":
 		broadcast_time+=delta
 		tv_mat.set_shader_parameter("clock_time",broadcast_time)
-		if broadcast_page==0:
-			tv_mat.set_shader_parameter("news_frame",3 if broadcast_time<4.0 else 0)
+		if broadcast_page==-1:
+			if broadcast_time>=6.6: next_broadcast()
+		elif broadcast_page==0:
+			tv_mat.set_shader_parameter("news_frame",3 if broadcast_time<6.0 else 0)
 		elif broadcast_page==1:
 			tv_mat.set_shader_parameter("news_frame",0 if broadcast_time<4.0 else 2)
+		if broadcast_page>=0 and broadcast_time>maxf(9.6,float(broadcast_lines[broadcast_page].length())/13.0+1.0):
+			next_broadcast()
 		return
 	if state=="panic":
 		panic_timer+=delta
@@ -1196,6 +1652,21 @@ func _process(delta:float) -> void:
 	if state!="playing":
 		return
 	visual_time+=delta
+	decision_lock=maxf(0,decision_lock-delta)
+	fear_notice_left=maxf(0.0,fear_notice_left-delta)
+	if fear_notice_left<=0: fear_reason_label.hide()
+	subtitle_hold=maxf(0,subtitle_hold-delta)
+	autosave_due-=delta
+	if autosave_due<=0:
+		save_checkpoint()
+		autosave_due=20
+	power_mix=move_toward(power_mix,1.0 if night.tv_on else 0.0,delta*2.4)
+	tune_left=maxf(0.0,tune_left-delta)
+	if room==1 and not tv_focus: tv_screen.visible=night.tv_on or power_mix>0.01
+	tv_mat.set_shader_parameter("power_mix",power_mix)
+	tv_mat.set_shader_parameter("tune",clampf(tune_left/.65,0,1))
+	update_archive()
+	tv_mat.set_shader_parameter("fear_level",float(night.fear)/100.0)
 	room_mat.set_shader_parameter("fear_level",float(night.fear)/100.0)
 	if night.fear>=60 and night.phase=="waiting":
 		rustle_due-=delta
@@ -1255,13 +1726,15 @@ func _process(delta:float) -> void:
 		yard_art.outside=balcony_outside
 		yard_art.door_amount=move_toward(yard_art.door_amount,1.0 if night.balcony_open else 0.0,delta*1.45)
 		yard_art.queue_redraw()
+	event_context=true
 	for event in events:
 		if event.begins_with("plea_") or event.begins_with("cry_"):
 			play_effect(event)
-			set_message(night.loss_caption)
+			set_message(night.loss_caption,"За дверью")
 			continue
 		match event:
 			"panic":
+				event_context=false
 				begin_panic()
 				return
 			"mirror_shadow":
@@ -1300,9 +1773,10 @@ func _process(delta:float) -> void:
 				if looking and night.phase=="visitor":
 					look()
 				elif room==0:
-					set_message("Раздался стук. Кто-то ждёт снаружи.")
+					set_message("[стук в дверь] Кто-то ждёт снаружи." if prefs.values.captions else "Кто-то ждёт снаружи.")
 			"ring":
 				sync_audio()
+				if prefs.values.captions and not looking: set_message("[телефон звонит]")
 			"ring_end":
 				phone_audio.stop()
 			"tv_auto":
@@ -1313,7 +1787,7 @@ func _process(delta:float) -> void:
 				if room==1: set_message("Телевизор включился сам. "+(night.tv_read() if tv_focus else NightModel.CHANNELS[night.tv_channel]))
 			"tv_news":
 				update_crt()
-				if room==1 and tv_focus: set_message(night.tv_read())
+				if room==1 and tv_focus: set_message(night.tv_read(),"Телевизор")
 			"tv_fault":
 				update_crt()
 				sync_audio()
@@ -1347,18 +1821,20 @@ func _process(delta:float) -> void:
 					set_scene(0,false)
 				set_message("Ты так и не принял решение. За дверью стало тихо.")
 			"finish":
+				event_context=false
 				show_end()
 				return
+	event_context=false
 	if looking:
 		elapsed_view+=delta
 		eye_mat.set_shader_parameter("look_time",elapsed_view)
 		eye_mat.set_shader_parameter("incident_motion",1.0 if night.phase=="incident" else 0.0)
-		if flicker_left>0:
+		if flicker_left>0 and not prefs.values.reduced:
 			flicker_left-=delta
 			eye_mat.set_shader_parameter("brightness",0.67+0.43*absf(sin(elapsed_view*7.0)))
 		else:
 			eye_mat.set_shader_parameter("brightness",1.10)
-		if approach_left>0:
+		if approach_left>0 and not prefs.values.reduced:
 			approach_left-=delta
 			eye_mat.set_shader_parameter("approach",sin(clampf(approach_left/1.4,0,1)*PI)*0.55)
 		else:

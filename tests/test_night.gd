@@ -7,6 +7,7 @@ func check(ok:bool, why:String) -> void:
 		push_error(why)
 func _initialize() -> void:
 	var n:=Model.new()
+	n.director_enabled=false
 	var distributions:Dictionary={"human":0,"mimic":0,"monster":0,"empty":0,"incident":0}
 	var keys:Dictionary={}
 	var all_people:Dictionary={}
@@ -148,6 +149,7 @@ func _initialize() -> void:
 	var min_gap:=9999.0
 	var total_calls:=0
 	var total_seconds:=0.0
+	n.director_enabled=true
 	for seed in range(1001,1151):
 		n.reset(seed)
 		var last_call:=-9999.0
@@ -174,12 +176,14 @@ func _initialize() -> void:
 		total_seconds+=n.elapsed
 	check(min_gap>=115.0,"Phone cooldown too short")
 	print("Phone pacing: max=",max_calls," min gap=",min_gap," average=",float(total_calls)/150.0," night average seconds=",total_seconds/150.0)
+	check(total_seconds/150.0>=900 and total_seconds/150.0<=1200,"Average night not within target")
+	n.director_enabled=false
 	# Fear and consequences are based on choices, not monster appearance.
 	n.reset(44)
 	var person:Dictionary=Model.VISITORS[0].duplicate()
 	n.phase="visitor"
 	n.current=person
-	check(n.decide(false)=="human_rejected" and n.fear==20 and n.loss_stage==1,"Wrong refusal fear")
+	check(n.decide(false)=="human_rejected" and n.fear==16 and n.loss_stage==1,"Wrong refusal fear")
 	var order:Array[String]=[]
 	for i in range(45):
 		for event in n.advance(0.2,false):
@@ -190,7 +194,7 @@ func _initialize() -> void:
 	n.current=person
 	n.countdown=0.1
 	n.advance(0.2,false)
-	check(n.fear==26 and n.rejected==1,"Human timeout fear")
+	check(n.fear==21 and n.rejected==1,"Human timeout fear")
 	n.reset(46)
 	n.phase="visitor"
 	n.current=Model.VISITORS[3].duplicate()
@@ -205,7 +209,7 @@ func _initialize() -> void:
 	n.decide(false,true)
 	check(n.fear==7,"Empty knock timeout penalized")
 	n.reset(47)
-	n.fear=80
+	n.fear=84
 	n.phase="visitor"
 	n.current=person
 	n.decide(false)
@@ -226,6 +230,8 @@ func _initialize() -> void:
 	n.mirror_due=0.1
 	check("mirror_shadow" in n.advance(0.2,false,false,false,true) and n.clue_mirror and not n.mirror_text.is_empty(),"Mirror writing missing")
 	check(n.wipe_mirror().length()>0 and n.mirror_left==0,"Cannot wipe writing")
+	n.fear=40
+	n._sync_fear()
 	n.mirror_due=0.1
 	n.advance(0.2,false)
 	check(n.mirror_left>0 and n.hint_left>0,"Bathroom lure not independent of room")
@@ -236,6 +242,8 @@ func _initialize() -> void:
 	check("bath_water" in n.advance(0.2,false) and n.bath_tap==1,"Bathroom water at 40")
 	n.toggle_bath_tap()
 	check(n.bath_tap==0,"Can't stop bath water")
+	n.fear=40
+	n._sync_fear()
 	n.kitchen_tap=false
 	n.tap_due=0.1
 	check("kitchen_tap" in n.advance(0.2,false) and n.kitchen_tap,"Water at kitchen")
@@ -265,7 +273,7 @@ func _initialize() -> void:
 	check(n.bath_tap==2,"High fear tap manually opened as red")
 	n.reset(99)
 	check(n.clock()=="23:00" and n.fear_tier==0 and n.mirror_text=="" and n.bath_tap==0,"Night state reset")
-	n.fear=80
+	n.fear=95
 	n._sync_fear()
 	var callers:Dictionary={}
 	for i in range(6):
@@ -287,12 +295,12 @@ func _initialize() -> void:
 	n.reset(117)
 	n.rescued=7
 	n.finish()
-	check(n.ending=="rescue" and n.morning_report()[0].contains("семерых"),"Full rescue report")
+	check(n.ending=="rescue" and n.morning_report()[1].contains("7 из семерых"),"Full rescue report")
 	n.reset(118)
 	n.rescued=4
 	n.rejected=3
 	n.finish()
-	check(n.ending=="survive" and n.morning_report()[0].contains("3") and n.morning_report()[0].contains("4"),"Partial report")
+	check(n.ending=="survive" and n.morning_report()[1].contains("3") and n.morning_report()[1].contains("4"),"Partial report")
 	n.clue_tv=true
 	n.clue_call=true
 	n.clue_hall=true
@@ -304,7 +312,7 @@ func _initialize() -> void:
 	check("balcony_wind" in n.advance(0.2,false) and n.balcony_open,"Wind opens balcony")
 	n.toggle_balcony()
 	check(not n.balcony_open and n.balcony_due>30,"Close balcony")
-	n.fear=80
+	n.fear=95
 	n._sync_fear()
 	var seen_yard:Dictionary={}
 	var seen_window:Dictionary={}
