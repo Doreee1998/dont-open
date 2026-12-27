@@ -19,13 +19,14 @@ func run() -> void:
 	check(g.state=="playing" and g.room==1,"Start in living room")
 	g.watch_tv()
 	check(g.night.clue_tv and g.tv_focus and g.tv_screen.visible,"TV clue and view")
-	g.toggle_tv()
+	check(g.tv_body.visible and g.controls.body_power.visible and g.controls.body_channel.visible,"Physical TV controls")
+	g.controls.body_power.pressed.emit()
 	check(not g.night.tv_on,"TV off")
 	g.night.tv_due=0.1
 	g._process(0.2)
 	check(g.night.tv_on and g.night.tv_auto_count==1,"TV auto on")
 	var old:int=g.night.tv_channel
-	g.next_channel()
+	g.controls.body_channel.pressed.emit()
 	check(g.night.tv_channel!=old,"TV channel change")
 	g.night.next_visitor()
 	g.night.phase="visitor"
@@ -70,6 +71,8 @@ func run() -> void:
 	g.look()
 	g.decide(true)
 	check(g.state=="attack","Monster attack")
+	g._process(0.5)
+	check(g.attack_frame==2,"Attack scream close-up frame")
 	g._process(1.2)
 	check(g.state=="end" and g.night.ending=="death","Attack leads to ending")
 	var first_seed:int=g.previous_seed
@@ -77,6 +80,7 @@ func run() -> void:
 	check(g.night.rescued==0 and g.previous_seed!=first_seed,"Restart regenerates")
 	check(g.music_available,"Music resource missing")
 	check(g.audio_players.fight.stream!=null and g.ambient.stream!=null,"New audio not loaded")
+	check(g.audio_players.attack.stream!=null and g.audio_players.creak.stream!=null and g.clock_audio.stream!=null,"Alpha 0.3 sound assets missing")
 	g.queue_free()
 	await process_frame
 	print("UI flow: start, quiet navigation, CRT power + channel, phone dial + hangup, hall incident, rescue, attack + retry; failures=",failures)

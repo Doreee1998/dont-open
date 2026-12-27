@@ -10,6 +10,7 @@ func _initialize() -> void:
 	var distributions:Dictionary={"human":0,"mimic":0,"monster":0,"empty":0,"incident":0}
 	var keys:Dictionary={}
 	var all_people:Dictionary={}
+	var roles_by_face:Dictionary={}
 	var prior:Array=[]
 	var total_repeats:=0
 	for s in range(1,3001):
@@ -30,6 +31,10 @@ func _initialize() -> void:
 			if v.kind=="incident": incidents+=1
 			if v.kind not in ["empty","incident"]:
 				all_people[v.name]=true
+				check(v.image in [4,5,6,9,10,13,14,15,16,17,18,22,23,24,25,26,27,35,36,37,38,39,40,41,42,43],"Visibly supernatural visitor image")
+				check((v.memory_first==v.memory_second)==(v.kind=="human"),"Unfair clue")
+				if not roles_by_face.has(v.image): roles_by_face[v.image]={}
+				roles_by_face[v.image][v.kind]=true
 				if v.name in prior: total_repeats+=1
 		check(humans==5 and monsters==3 and incidents==2,"Bad deck composition")
 		keys["|".join(unique)]=true
@@ -57,6 +62,8 @@ func _initialize() -> void:
 		check(n.phase=="finished" and n.ending=="truth","Perfect run not ending with truth")
 	check(keys.size()>2900,"Generation does not vary enough")
 	check(all_people.size()==26,"Pool did not include all 26")
+	for roles in roles_by_face.values():
+		check(roles.size()==3,"Visitor appearance reveals role")
 	check(total_repeats==0,"Prior-night identity exclusion failed")
 	n.reset(78)
 	n.next_visitor()

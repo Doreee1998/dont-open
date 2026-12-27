@@ -15,6 +15,18 @@ const EXTRA = [
 ]
 const EMPTY = {"name":"Никого","image":3,"kind":"empty","intro":"За дверью никого нет.","q1":"В ответ — тишина.","q2":"Где-то внизу скрипнула ступенька.","hint":"Пустая лестничная площадка. Свет едва заметно дрожит."}
 const ADDED = preload("res://scripts/people_02.gd").PEOPLE
+const ORDINARY = preload("res://scripts/people_03.gd").PEOPLE
+# Paired recollections: a copy mixes up a concrete fact. Not a visual tell.
+const MEMORY = [
+	[["У входа горела лампа.", "У входа было совершенно темно."], ["Хорошо, у входа ещё есть свет.", "У входа света не было совсем."]],
+	[["На улице у подъезда стояла белая машина.", "На улице у подъезда стояла чёрная машина."], ["У белой машины мигнули фары.", "У чёрной машины мигнули фары."]],
+	[["У домофона было двое жильцов.", "У домофона никого не было."], ["Те двое у домофона стояли молча.", "У домофона ни души, даже спросить не у кого."]],
+	[["В подъезде открыто окно.", "Окно в подъезде закрыто."], ["Из открытого окна сильно дует.", "Стекло целое, окно заперто изнутри."]],
+	[["Возле входа лежал красный пакет.", "Возле входа лежал синий пакет."], ["Красный пакет шевельнулся от ветра.", "Синий пакет шевельнулся от ветра."]],
+	[["На двери подъезда висит объявление.", "На двери подъезда ничего не висит."], ["То объявление на двери треплет ветром.", "На двери пусто, даже объявления нет."]],
+	[["Лифт остался на первом этаже.", "Лифт остался наверху."], ["На первом его двери были открыты.", "Наверху его двери так и не закрылись."]],
+	[["Перед дверью снаружи лежал коврик.", "Перед дверью снаружи нет коврика."], ["Коврик у входа насквозь промок.", "Голый пол у входа был в лужах."]]
+]
 const INCIDENTS = [
 	{"name":"Ссора на лестнице","image":31,"kind":"incident","intro":"Двое кричат на площадке. Один толкает другого. Они не стучат в твою дверь.","cue":"fight","duration":12.0},
 	{"name":"Погоня","image":32,"kind":"incident","intro":"Кто-то в панике бежит по лестнице. В темноте мелькает неестественно высокая фигура.","cue":"chase","duration":10.0},
@@ -31,8 +43,8 @@ const NEWS = [
 	"ЭФИР ПРЕРВАН: неизвестный голос повторяет имена жильцов. Сотрудники студии покинули здание."
 ]
 const EMERGENCY = [
-	"ЭКСТРЕННОЕ СООБЩЕНИЕ: существа повторяют слова, но не помнят прошлого. Задавайте вопросы.",
-	"ПРЕДУПРЕЖДЕНИЕ: не узнавайте человека только по голосу. Следите за ответами и движениями.",
+	"ЭКСТРЕННОЕ СООБЩЕНИЕ: существа повторяют слова, но не помнят прошлого. Спросите обо всём дважды и сравните детали.",
+	"ПРЕДУПРЕЖДЕНИЕ: не узнавайте человека только по голосу. Сравнивайте детали в двух ответах.",
 	"СВОДКА: держите дверь запертой, если ответы противоречат друг другу. Дождитесь рассвета."
 ]
 const CALLS = [
@@ -41,7 +53,7 @@ const CALLS = [
 	{"kind":"whisper","text":"В трубке слышен тяжёлый вдох. Затем тихое шипение. Связь обрывается."},
 	{"kind":"echo","text":"В трубке повторяются твои собственные слова. Никто не отвечает на вопрос."},
 	{"kind":"wrong","text":"«Алло? Это квартира 45?» После долгой паузы незнакомец кладёт трубку."},
-	{"kind":"dispatcher","text":"«Служба оповещения. Если человек не помнит, откуда он пришёл, дверь лучше не открывать»."}
+	{"kind":"dispatcher","text":"«Служба оповещения. Если в двух ответах расходятся детали, дверь лучше не открывать»."}
 ]
 var rng := RandomNumberGenerator.new()
 var seed_value: int
@@ -104,17 +116,23 @@ func reset(new_seed: int, recent: Array = []) -> void:
 	seed_value = new_seed
 	rng.seed = new_seed
 	deck.clear()
-	var human: Array = []
-	var mimic: Array = []
-	var monster: Array = []
-	var pool: Array = VISITORS + EXTRA + ADDED
-	for v in pool:
-		match v.kind:
-			"human": human.append(v)
-			"mimic": mimic.append(v)
-			"monster": monster.append(v)
-	for v in _pick(human,5,recent) + _pick(mimic,2,recent) + _pick(monster,1,recent):
-		deck.append(v.duplicate())
+	var ordinary: Array = []
+	for v in VISITORS + EXTRA + ADDED + ORDINARY:
+		if v.kind=="human": ordinary.append(v)
+	var selected := _pick(ordinary,8,recent)
+	var roles := ["human","human","human","human","human","mimic","mimic","monster"]
+	_shuffle(roles)
+	for i in range(selected.size()):
+		var person: Dictionary=selected[i].duplicate()
+		person.kind=roles[i]
+		var theme: Array=MEMORY[rng.randi_range(0,MEMORY.size()-1)]
+		var remembered:=rng.randi_range(0,1)
+		var recalled:=remembered if person.kind=="human" else 1-remembered
+		person.q1+=" "+theme[0][remembered]
+		person.q2+=" "+theme[1][recalled]
+		person.memory_first=remembered
+		person.memory_second=recalled
+		deck.append(person)
 	deck.append(EMPTY.duplicate())
 	var incidents: Array = INCIDENTS.duplicate()
 	_shuffle(incidents)

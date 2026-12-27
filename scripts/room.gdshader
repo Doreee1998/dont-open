@@ -5,11 +5,13 @@ uniform vec2 cell = vec2(0.0);
 uniform float time_value = 0.0;
 uniform float brightness = 1.0;
 uniform float zoom_value = 1.0;
+uniform float shake = 0.0;
 uniform bool living_room=false;
 uniform bool tv_lit=true;
 float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void fragment(){
 	vec2 breathe=vec2(sin(time_value*0.35),cos(time_value*0.27))*0.0014;
+	breathe+=vec2(sin(time_value*79.0),cos(time_value*63.0))*shake;
 	vec2 u=clamp((UV-0.5)/zoom_value+0.5+breathe,vec2(0.003),vec2(0.997));
 	vec3 c=texture(atlas_tex,(cell+u)/grid_size).rgb;
 	float v=length((UV-0.5)*vec2(1.1,0.8));
