@@ -18,7 +18,10 @@ func run() -> void:
 	g.start()
 	check(g.state=="playing" and g.room==1,"Start in living room")
 	g.watch_tv()
-	check(g.night.clue_tv and g.tv_focus and g.tv_screen.visible,"TV clue and view")
+	check(g.tv_focus and g.tv_screen.visible,"TV view")
+	g.night.tv_channel=3
+	g.night.tv_read()
+	check(g.night.clue_tv,"TV clue")
 	check(g.tv_body.visible and g.controls.body_power.visible and g.controls.body_channel.visible,"Physical TV controls")
 	g.controls.body_power.pressed.emit()
 	check(not g.night.tv_on,"TV off")
@@ -28,6 +31,23 @@ func run() -> void:
 	var old:int=g.night.tv_channel
 	g.controls.body_channel.pressed.emit()
 	check(g.night.tv_channel!=old,"TV channel change")
+	g.night.tv_fault_due=0.1
+	g._process(0.2)
+	check(g.night.tv_fault_left>0 and g.controls.body_channel.disabled,"TV fault hiss")
+	g._process(2.0)
+	check(not g.night.tv_on,"TV auto off")
+	g.go(3)
+	check(g.room==3 and g.controls.kitchen_light.visible,"Kitchen navigation")
+	g.night.kitchen_light_due=0.1
+	g._process(0.2)
+	check(g.night.kitchen_flicker>0,"Kitchen flicker")
+	g._process(2.5)
+	check(not g.night.kitchen_light_on,"Kitchen darkness")
+	g.controls.kitchen_light.pressed.emit()
+	check(g.night.kitchen_light_on,"Kitchen switch")
+	g.inspect_kitchen(g.night.kitchen_secret)
+	check(g.night.clue_kitchen,"Kitchen clue")
+	check(g.kitchen_focus==g.night.kitchen_secret,"Kitchen close-up")
 	g.night.next_visitor()
 	g.night.phase="visitor"
 	g.night.current=Model.VISITORS[0].duplicate()
@@ -56,7 +76,7 @@ func run() -> void:
 	g.night.current=Model.INCIDENTS[0].duplicate()
 	g.night.countdown=1.5
 	g.look()
-	check(g.night.incident_seen==1 and not g.controls.open.visible,"Incident in peephole")
+	check(g.night.incident_seen==1 and g.night.clue_hall and not g.controls.open.visible,"Incident in peephole")
 	g._process(2.0)
 	check(g.night.phase=="waiting" and g.looking,"Hall event ends")
 	g.night.next_visitor()
@@ -81,6 +101,7 @@ func run() -> void:
 	check(g.music_available,"Music resource missing")
 	check(g.audio_players.fight.stream!=null and g.ambient.stream!=null,"New audio not loaded")
 	check(g.audio_players.attack.stream!=null and g.audio_players.creak.stream!=null and g.clock_audio.stream!=null,"Alpha 0.3 sound assets missing")
+	check(g.audio_players.cup.stream!=null and g.audio_players.electric.stream!=null and g.flies_audio.stream!=null,"Kitchen audio missing")
 	g.queue_free()
 	await process_frame
 	print("UI flow: start, quiet navigation, CRT power + channel, phone dial + hangup, hall incident, rescue, attack + retry; failures=",failures)

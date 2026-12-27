@@ -32,16 +32,29 @@ const INCIDENTS = [
 	{"name":"Погоня","image":32,"kind":"incident","intro":"Кто-то в панике бежит по лестнице. В темноте мелькает неестественно высокая фигура.","cue":"chase","duration":10.0},
 	{"name":"Тень","image":33,"kind":"incident","intro":"Лампочка гаснет. На стене появляется длинная тень — но на площадке никого.","cue":"shadow","duration":11.0}
 ]
-const COUNT = 11
-const DEADLINE = 36.0
+const COUNT = 18
+const DEADLINE = 44.0
+const MAX_RINGS = 3
+const MORE = preload("res://scripts/people_04.gd").PEOPLE
+const EMPTY_SECOND = {"name":"Повторный пустой стук","image":3,"kind":"empty","intro":"Три глухих удара. На площадке ни души.","q1":"Никто не отвечает.","q2":"Из-за перил доносится тихий вздох.","hint":"Пустая лестничная площадка."}
+const KITCHEN_NOTES = [
+	"На столе лежит записка: «Они не помнят вчерашнего дня. Если кто-то врёт, сравни детали».",
+	"За стопкой тарелок лежит мокрый лист: «Не верьте отражениям. Двойники приходят после тьмы».",
+	"В оконной раме зажата выцветшая записка: «Сигнал из подъезда слышен до рассвета. Это не люди»."
+]
 const FIRST_DELAY = 12.0
 const CHANNELS = ["НОВОСТИ", "АРХИВ • 1978", "НЕТ СИГНАЛА", "ЭКСТРЕННЫЙ ЭФИР"]
 const NEWS = [
-	"СРОЧНО: диспетчеры просят не открывать двери незнакомцам. Сообщают о голосах пропавших людей.",
-	"НОВОСТИ: в нескольких домах жильцы исчезли. Свидетели говорят, что за дверью стояли их двойники.",
-	"СПЕЦВЫПУСК: камеры записали людей, которые неподвижно смотрели в стену несколько часов.",
-	"ЭФИР ПРЕРВАН: неизвестный голос повторяет имена жильцов. Сотрудники студии покинули здание."
+	"МЕСТНЫЕ НОВОСТИ: из-под стражи сбежал опасный преступник. Жителей просят оставаться дома.",
+	"СВОДКА: горожане сообщают о длинных тенях на стенах. Источник света не найден.",
+	"КАДРЫ НАБЛЮДЕНИЯ: камера записала двух одинаковых людей у одного подъезда.",
+	"ПРЯМОЙ ЭФИР: исчезли несколько жильцов. Родственники слышат их голоса за запертыми дверями.",
+	"СРОЧНО: в трёх районах пропал свет. Диспетчеры не отвечают на звонки.",
+	"СВИДЕТЕЛИ: на улице кто-то повторяет имена прохожих. Никто не видел лица.",
+	"ВОЗМОЖНАЯ АНОМАЛИЯ: тени движутся без людей, записи переданы службе оповещения.",
+	"ПРЕДУПРЕЖДЕНИЕ: двойники повторяют слова, но путают детали. Проверьте их воспоминания."
 ]
+const NEWS_FRAMES = [0,1,2,3,0,1,1,3]
 const EMERGENCY = [
 	"ЭКСТРЕННОЕ СООБЩЕНИЕ: существа повторяют слова, но не помнят прошлого. Спросите обо всём дважды и сравните детали.",
 	"ПРЕДУПРЕЖДЕНИЕ: не узнавайте человека только по голосу. Сравнивайте детали в двух ответах.",
@@ -63,6 +76,26 @@ var rescued := 0
 var rejected := 0
 var clue_tv := false
 var clue_call := false
+var clue_kitchen := false
+var clue_hall := false
+var kitchen_secret := 0
+var kitchen_light_on := true
+var kitchen_light_due := 25.0
+var kitchen_flicker := 0.0
+var kitchen_cup_due := 45.0
+var ring_cooldown := 0.0
+var peek_ring_done := false
+var call_order: Array = []
+var news_order: Array = []
+var news_pos := 0
+var news_index := 0
+var emergency_order: Array = []
+var emergency_pos := 0
+var tv_fault_due := 75.0
+var tv_fault_left := 0.0
+var tv_fault_count := 0
+var dial_help_count := 0
+var dial_neighbor_count := 0
 var phase := "waiting"
 var countdown := FIRST_DELAY
 var elapsed := 0.0
@@ -117,10 +150,10 @@ func reset(new_seed: int, recent: Array = []) -> void:
 	rng.seed = new_seed
 	deck.clear()
 	var ordinary: Array = []
-	for v in VISITORS + EXTRA + ADDED + ORDINARY:
+	for v in VISITORS + EXTRA + ADDED + ORDINARY + MORE:
 		if v.kind=="human": ordinary.append(v)
-	var selected := _pick(ordinary,8,recent)
-	var roles := ["human","human","human","human","human","mimic","mimic","monster"]
+	var selected := _pick(ordinary,13,recent)
+	var roles := ["human","human","human","human","human","human","human","mimic","mimic","mimic","mimic","monster","monster"]
 	_shuffle(roles)
 	for i in range(selected.size()):
 		var person: Dictionary=selected[i].duplicate()
@@ -134,20 +167,45 @@ func reset(new_seed: int, recent: Array = []) -> void:
 		person.memory_second=recalled
 		deck.append(person)
 	deck.append(EMPTY.duplicate())
+	deck.append(EMPTY_SECOND.duplicate())
 	var incidents: Array = INCIDENTS.duplicate()
 	_shuffle(incidents)
-	for i in range(2): deck.append(incidents[i].duplicate())
+	for i in range(3): deck.append(incidents[i].duplicate())
 	_shuffle(deck)
 	# Guarantee that one actual visitor may trigger a phone distraction.
 	var candidates: Array[int] = []
 	for i in range(deck.size()):
 		if deck[i].kind not in ["incident","empty"]: candidates.append(i)
-	ring_guarantee_index = candidates[rng.randi_range(0,candidates.size()-1)]
+	ring_guarantee_index = candidates[rng.randi_range(4,8)]
 	index=-1
 	rescued=0
 	rejected=0
 	clue_tv=false
 	clue_call=false
+	clue_kitchen=false
+	clue_hall=false
+	kitchen_secret=rng.randi_range(0,2)
+	kitchen_light_on=true
+	kitchen_light_due=rng.randf_range(7.0,15.0)
+	kitchen_flicker=0.0
+	kitchen_cup_due=rng.randf_range(25.0,55.0)
+	ring_cooldown=0.0
+	peek_ring_done=false
+	call_order=[0,1,2,3,4,5]
+	var rest:Array=call_order.slice(1)
+	_shuffle(rest)
+	call_order=[0]+rest
+	news_order=range(NEWS.size())
+	_shuffle(news_order)
+	news_pos=0
+	emergency_order=range(EMERGENCY.size())
+	_shuffle(emergency_order)
+	emergency_pos=0
+	tv_fault_left=0.0
+	tv_fault_due=rng.randf_range(65.0,105.0)
+	tv_fault_count=0
+	dial_help_count=0
+	dial_neighbor_count=0
 	phase="waiting"
 	countdown=FIRST_DELAY
 	elapsed=0
@@ -168,12 +226,12 @@ func reset(new_seed: int, recent: Array = []) -> void:
 	phone_last_kind=""
 	phone_dials=0
 	missed_calls=0
-	independent_ring_due=rng.randf_range(28.0,46.0)
+	independent_ring_due=rng.randf_range(65.0,100.0)
 	tv_on=true
 	tv_channel=0
 	tv_due=-1.0
-	tv_news_due=rng.randf_range(15.0,24.0)
-	tv_text=NEWS[rng.randi_range(0,NEWS.size()-1)]
+	tv_news_due=rng.randf_range(24.0,39.0)
+	_update_tv_text()
 	tv_auto_count=0
 	incident_seen=0
 	incident_observed=false
@@ -185,7 +243,7 @@ func next_visitor() -> void:
 		return
 	current=deck[index]
 	phase="incident" if current.kind=="incident" else "visitor"
-	countdown=float(current.duration) if phase=="incident" else DEADLINE
+	countdown=float(current.duration) if phase=="incident" else (14.0 if current.kind=="empty" else DEADLINE)
 	event_elapsed=0
 	ring_checked=false
 	asked=[false,false]
@@ -197,20 +255,19 @@ func inspect() -> void:
 		if not incident_observed:
 			incident_seen+=1
 			incident_observed=true
+			clue_hall=true
 		return
 	if phase!="visitor" or ring_checked: return
 	ring_checked=true
-	if not ring_active and not phone_off_hook and ring_due<0 and (index==ring_guarantee_index or rng.randf()<0.22):
+	if not ring_active and not phone_off_hook and ring_due<0 and ring_cooldown<=0 and ring_count<MAX_RINGS and not peek_ring_done and index>=ring_guarantee_index and current.kind!="empty":
 		ring_due=rng.randf_range(1.5,3.8)
 
 func _start_ring() -> bool:
-	if ring_active: return false
-	if phone_off_hook:
-		missed_calls+=1
-		return false
+	if ring_active or phone_off_hook or ring_cooldown>0 or ring_count>=MAX_RINGS: return false
 	ring_active=true
-	ring_left=15.0
+	ring_left=8.0
 	ring_count+=1
+	ring_cooldown=115.0
 	return true
 
 func _shift_channel() -> void:
@@ -221,34 +278,71 @@ func _shift_channel() -> void:
 
 func _update_tv_text() -> void:
 	match tv_channel:
-		0: tv_text=NEWS[rng.randi_range(0,NEWS.size()-1)]
+		0:
+			if news_pos>=news_order.size():
+				var old:=news_index
+				_shuffle(news_order)
+				if news_order[0]==old:
+					var first:Variant=news_order[0]
+					news_order[0]=news_order[1]
+					news_order[1]=first
+				news_pos=0
+			news_index=news_order[news_pos]
+			news_pos+=1
+			tv_text=NEWS[news_index]
 		1: tv_text="Архивная музыкальная программа. Запись неизвестного года. Из динамика звучит искажённая мелодия."
 		2: tv_text="Нет сигнала. По стеклу бегут помехи. На секунду проступает силуэт."
-		3: tv_text=EMERGENCY[rng.randi_range(0,EMERGENCY.size()-1)]
+		3:
+			tv_text=EMERGENCY[emergency_order[emergency_pos%emergency_order.size()]]
+			emergency_pos+=1
 
 func tv_toggle() -> bool:
 	if phase not in ["waiting","visitor","incident"]: return tv_on
 	tv_on=not tv_on
+	tv_fault_left=0.0
 	if tv_on:
 		tv_due=-1
+		tv_fault_due=rng.randf_range(65.0,105.0)
 		_update_tv_text()
 	else:
 		# It is never guaranteed immediately: silence before a later unexpected return.
-		tv_due=rng.randf_range(10.0,30.0)
+		tv_due=rng.randf_range(28.0,58.0)
 	return tv_on
 
 func tv_next() -> String:
 	if not tv_on: return "Телевизор выключен."
+	if tv_fault_left>0: return "Экран шипит. Каналы не отвечают."
 	tv_channel=(tv_channel+1)%CHANNELS.size()
 	_update_tv_text()
 	return tv_read()
 
 func tv_read() -> String:
 	if not tv_on: return "Экран погас. В комнате слышен только дождь."
-	if tv_channel in [0,3]: clue_tv=true
+	if tv_fault_left>0: return "Телевизор зашипел. Изображение сорвалось."
+	if tv_channel==3 or (tv_channel==0 and news_index in [2,3,7]): clue_tv=true
 	return tv_text
 
-func advance(dt: float, looking: bool) -> Array[String]:
+func clue_count() -> int:
+	return int(clue_tv)+int(clue_call)+int(clue_kitchen)+int(clue_hall)
+
+func kitchen_switch() -> bool:
+	if phase not in ["waiting","visitor","incident"]: return kitchen_light_on
+	kitchen_light_on=not kitchen_light_on
+	kitchen_flicker=0.0
+	kitchen_light_due=rng.randf_range(23.0,48.0)
+	return kitchen_light_on
+
+func kitchen_search(place:int) -> String:
+	if not kitchen_light_on: return "В темноте ничего не разобрать. Включи свет."
+	if place==kitchen_secret:
+		clue_kitchen=true
+		return KITCHEN_NOTES[kitchen_secret]
+	match place:
+		0: return "Кружка ещё тёплая. Рядом — выцветшая квитанция. Ты не наливал чай."
+		1: return "В раковине немытые тарелки; над мусором кружат мухи."
+		_: return "За окном пустой двор. На стекле бесшумно стекает дождь."
+
+func advance(dt: float, looking: bool, in_kitchen: bool=false) -> Array[String]:
 	var events: Array[String]=[]
 	if phase not in ["waiting","visitor","incident"]: return events
 	elapsed+=dt
@@ -258,25 +352,59 @@ func advance(dt: float, looking: bool) -> Array[String]:
 			ring_active=false
 			missed_calls+=1
 			events.append("ring_end")
+	ring_cooldown=maxf(0.0,ring_cooldown-dt)
 	independent_ring_due-=dt
 	if independent_ring_due<=0:
-		independent_ring_due=rng.randf_range(42.0,78.0)
-		if _start_ring(): events.append("ring")
+		if phase=="waiting" and not looking and _start_ring():
+			events.append("ring")
+			independent_ring_due=rng.randf_range(155.0,215.0)
+		else: independent_ring_due=rng.randf_range(18.0,35.0)
 	if tv_on:
-		tv_news_due-=dt
-		if tv_news_due<=0:
-			tv_news_due=rng.randf_range(18.0,34.0)
-			if tv_channel in [0,3]:
-				_update_tv_text()
-				events.append("tv_news")
+		if tv_fault_left>0:
+			tv_fault_left-=dt
+			if tv_fault_left<=0:
+				tv_fault_left=0
+				tv_on=false
+				tv_fault_count+=1
+				tv_due=rng.randf_range(30.0,65.0)
+				events.append("tv_fault_off")
+		else:
+			tv_fault_due-=dt
+			if tv_fault_due<=0:
+				tv_fault_left=1.8
+				events.append("tv_fault")
+			tv_news_due-=dt
+			if tv_news_due<=0:
+				tv_news_due=rng.randf_range(24.0,40.0)
+				if tv_channel in [0,3]:
+					_update_tv_text()
+					events.append("tv_news")
 	elif tv_due>=0:
 		tv_due-=dt
 		if tv_due<=0:
 			tv_due=-1
 			tv_on=true
+			tv_fault_due=rng.randf_range(70.0,115.0)
 			tv_auto_count+=1
 			_shift_channel()
 			events.append("tv_auto")
+	if in_kitchen:
+		if kitchen_flicker>0:
+			kitchen_flicker=maxf(0.0,kitchen_flicker-dt)
+			if kitchen_flicker==0:
+				kitchen_light_on=false
+				events.append("kitchen_dark")
+		elif kitchen_light_on:
+			kitchen_light_due-=dt
+			if kitchen_light_due<=0:
+				kitchen_flicker=2.4
+				events.append("kitchen_flicker")
+	kitchen_cup_due-=dt
+	if kitchen_cup_due<=0:
+		if phase=="waiting" and countdown>4.0:
+			events.append("kitchen_cup")
+			kitchen_cup_due=rng.randf_range(45.0,95.0)
+		else: kitchen_cup_due=8.0
 	if phase in ["visitor","incident"]:
 		event_elapsed+=dt
 		if ring_due>=0:
@@ -284,7 +412,9 @@ func advance(dt: float, looking: bool) -> Array[String]:
 				ring_due-=dt
 				if ring_due<=0:
 					ring_due=-1
-					if _start_ring(): events.append("ring")
+					if _start_ring():
+						peek_ring_done=true
+						events.append("ring")
 			else: ring_due=-1
 		if repeat_due>=0:
 			repeat_due-=dt
@@ -300,7 +430,7 @@ func advance(dt: float, looking: bool) -> Array[String]:
 			else: events.append("knock")
 		elif phase=="incident":
 			phase="waiting"
-			countdown=rng.randf_range(7.0,12.0)
+			countdown=rng.randf_range(9.0,15.0)
 			events.append("hall_end")
 		else:
 			decide(false)
@@ -321,7 +451,7 @@ func answer_phone() -> String:
 		return phone_last
 	ring_active=false
 	ring_left=0
-	var caller: Dictionary=CALLS[0] if ring_count==1 else CALLS[rng.randi_range(0,CALLS.size()-1)]
+	var caller: Dictionary=CALLS[call_order[clampi(ring_count-1,0,call_order.size()-1)]]
 	phone_last_kind=caller.kind
 	phone_last=caller.text
 	if caller.kind=="dispatcher": clue_call=true
@@ -331,20 +461,29 @@ func dial(number: String) -> String:
 	if not phone_off_hook: return "Сначала сними трубку."
 	phone_dials+=1
 	if number=="02":
-		phone_last="«Дежурный. Не открывайте дверь тем, кто не может назвать знакомые детали. Оставайтесь дома»."
-		phone_last_kind="dispatcher"
-		clue_call=true
+		dial_help_count+=1
+		if dial_help_count==1:
+			phone_last="«Дежурный. Двойники не помнят знакомых деталей. Сравнивайте ответы»."
+			phone_last_kind="dispatcher"
+			clue_call=true
+		elif dial_help_count==2:
+			phone_last="«Перекрыты несколько кварталов. До утра оставайтесь дома»."
+			phone_last_kind="dispatcher"
+		else:
+			phone_last="Линия оповещения больше не отвечает."
+			phone_last_kind="busy"
 	else:
-		match phone_dials%3:
-			0:
+		dial_neighbor_count+=1
+		match dial_neighbor_count:
+			1:
 				phone_last="«Не могу говорить. Они на лестнице. Не подходи к глазку слишком близко!» — щелчок."
 				phone_last_kind="neighbor"
-			1:
-				phone_last="Короткие гудки. Линия занята. Попробуй позже."
-				phone_last_kind="busy"
 			2:
 				phone_last="Вместо соседки отвечает чужое дыхание."
 				phone_last_kind="whisper"
+			_:
+				phone_last="Короткие гудки. Линия занята."
+				phone_last_kind="busy"
 	return phone_last
 
 func hang_up() -> void:
@@ -366,7 +505,7 @@ func decide(allow: bool) -> String:
 	if allow and last_kind=="human": rescued+=1
 	elif not allow and last_kind=="human": rejected+=1
 	phase="waiting"
-	countdown=rng.randf_range(7.0,12.0)
+	countdown=rng.randf_range(9.0,15.0)
 	return "empty" if last_kind=="empty" else ("saved" if allow else "closed")
 
 func finish() -> void:
@@ -374,13 +513,13 @@ func finish() -> void:
 	ring_active=false
 	ring_due=-1
 	tv_on=false
-	if rescued>=3 and clue_tv and clue_call: ending="truth"
-	elif rescued>=3: ending="rescue"
+	if rescued>=4 and clue_count()==4: ending="truth"
+	elif rescued>=4: ending="rescue"
 	elif rescued>0: ending="survive"
 	else: ending="alone"
 
 func clock() -> String:
-	var duration:=float(current.get("duration",DEADLINE)) if phase=="incident" else DEADLINE
+	var duration:=float(current.get("duration",DEADLINE)) if phase=="incident" else (14.0 if current.get("kind","")=="empty" else DEADLINE)
 	var fraction:=clampf(event_elapsed/duration,0.0,1.0) if phase in ["visitor","incident"] else 1.0
 	var ratio:=0.0 if index<0 else clampf((float(index)+fraction)/float(COUNT),0,1)
 	var m:=(23*60+int(ratio*420))%1440

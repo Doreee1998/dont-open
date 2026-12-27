@@ -49,6 +49,11 @@ var event_atlas: Texture2D
 var visitors_c: Texture2D
 var attack_atlas: Texture2D
 var broadcast_atlas: Texture2D
+var kitchen_atlas: Texture2D
+var visitors_d: Texture2D
+var news_atlas: Texture2D
+var kitchen_focus := -1
+var flies_audio: AudioStreamPlayer
 var clock_audio: AudioStreamPlayer
 var creak_due := 20.0
 var knock_duck := 0.0
@@ -75,6 +80,9 @@ func _ready() -> void:
 	visitors_c=load("res://assets/visitors_c.webp") if ResourceLoader.exists("res://assets/visitors_c.webp") else visitors_a
 	attack_atlas=load("res://assets/attack_03.webp") if ResourceLoader.exists("res://assets/attack_03.webp") else EXTRA_ATLAS
 	broadcast_atlas=load("res://assets/broadcast_03.webp") if ResourceLoader.exists("res://assets/broadcast_03.webp") else EXTRA_ATLAS
+	kitchen_atlas=load("res://assets/kitchen_04.webp") if ResourceLoader.exists("res://assets/kitchen_04.webp") else EXTRA_ATLAS
+	visitors_d=load("res://assets/visitors_d.webp") if ResourceLoader.exists("res://assets/visitors_d.webp") else visitors_c
+	news_atlas=load("res://assets/news_04.webp") if ResourceLoader.exists("res://assets/news_04.webp") else broadcast_atlas
 	var history:=ConfigFile.new()
 	if history.load("user://night_history.cfg")==OK:
 		recent_people=history.get_value("play","people",[])
@@ -92,6 +100,7 @@ func _ready() -> void:
 	tv_mat=ShaderMaterial.new()
 	tv_mat.shader=CRT_SHADER
 	tv_mat.set_shader_parameter("broadcast_tex",broadcast_atlas)
+	tv_mat.set_shader_parameter("news_tex",news_atlas)
 	tv_screen=rect_color(self,Rect2(362,94,550,431),Color.WHITE)
 	tv_screen.material=tv_mat
 	tv_screen.hide()
@@ -209,10 +218,15 @@ func make_hud() -> void:
 	controls.q2=button(action_panel,Rect2(263,0,250,62),"ЧТО СЛУЧИЛОСЬ?",func(): ask(1))
 	controls.reject=button(action_panel,Rect2(526,0,350,62),"НЕ ОТКРЫВАТЬ",func(): decide(false))
 	controls.open=button(action_panel,Rect2(889,0,359,62),"ОТКРЫТЬ ДВЕРЬ",func(): decide(true),true)
+	controls.kitchen_light=button(action_panel,Rect2(0,0,302,62),"СВЕТ",switch_kitchen)
+	controls.kitchen_cup=button(action_panel,Rect2(314,0,302,62),"КРУЖКА",func(): inspect_kitchen(0))
+	controls.kitchen_sink=button(action_panel,Rect2(628,0,302,62),"РАКОВИНА",func(): inspect_kitchen(1))
+	controls.kitchen_window=button(action_panel,Rect2(942,0,306,62),"ОКНО",func(): inspect_kitchen(2))
 	panel(hud,Rect2(0,654,W,66),Color(0.02,0.02,0.02,0.93))
-	nav_buttons.append(button(hud,Rect2(18,660,407,52),"ПРИХОЖАЯ",func(): go(0)))
-	nav_buttons.append(button(hud,Rect2(437,660,406,52),"ГОСТИНАЯ",func(): go(1)))
-	nav_buttons.append(button(hud,Rect2(855,660,407,52),"ТЕЛЕФОН",func(): go(2)))
+	nav_buttons.append(button(hud,Rect2(18,660,302,52),"ПРИХОЖАЯ",func(): go(0)))
+	nav_buttons.append(button(hud,Rect2(332,660,302,52),"ГОСТИНАЯ",func(): go(1)))
+	nav_buttons.append(button(hud,Rect2(646,660,302,52),"ТЕЛЕФОН",func(): go(2)))
+	nav_buttons.append(button(hud,Rect2(960,660,302,52),"КУХНЯ",func(): go(3)))
 	tv_body=Control.new()
 	tv_body.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hud.add_child(tv_body)
@@ -255,7 +269,7 @@ func show_menu() -> void:
 	button(overlay,Rect2(65,421,486,74),"НАЧАТЬ НОЧЬ",start,true)
 	var vfx:=button(overlay,Rect2(65,509,486,56),"ЭФФЕКТЫ НАПАДЕНИЯ: "+("ВКЛ" if attack_vfx else "ВЫКЛ"),func(): attack_vfx=not attack_vfx; show_menu())
 	vfx.add_theme_font_size_override("font_size",17)
-	label(overlay,Rect2(65,585,530,70),"Alpha 0.3   •   Наушники рекомендуются\nРезкие звуки и пугающие сцены.",17,MUTED)
+	label(overlay,Rect2(65,585,530,70),"Alpha 0.4   •   Наушники рекомендуются\nРезкие звуки и пугающие сцены.",17,MUTED)
 
 func start() -> void:
 	var run_seed:=int(Time.get_unix_time_from_system()*1000000) ^ randi()
@@ -276,6 +290,7 @@ func start() -> void:
 	room=1
 	looking=false
 	tv_focus=false
+	kitchen_focus=-1
 	room_fade=0.0
 	visual_time=0.0
 	creak_due=night.rng.randf_range(13.0,29.0)
@@ -304,6 +319,13 @@ func set_scene(cell_index: int, optical: bool) -> void:
 		grid_size=2
 		i=0
 		tex=broadcast_atlas
+	elif cell_index>=61:
+		grid_size=2
+		i=cell_index-61
+		tex=kitchen_atlas
+	elif cell_index>=52:
+		i=cell_index-52
+		tex=visitors_d
 	elif cell_index>=44:
 		grid_size=2
 		i=cell_index-44
@@ -342,17 +364,21 @@ func set_scene(cell_index: int, optical: bool) -> void:
 		room_mat.set_shader_parameter("shake",0.0)
 		room_mat.set_shader_parameter("living_room",cell_index==1)
 		room_mat.set_shader_parameter("tv_lit",night.tv_on)
+		room_mat.set_shader_parameter("kitchen_sink",cell_index==62)
+		if cell_index>=61 and cell_index<=64:
+			apply_kitchen_light()
 	update_crt()
 
 func update_crt() -> void:
 	var show:=state=="playing" and room==1
 	tv_screen.visible=show and (tv_focus or night.tv_on)
-	tv_caption.visible=show and tv_focus and night.tv_on
+	tv_caption.visible=show and tv_focus and night.tv_on and night.tv_fault_left<=0
 	if show:
 		tv_screen.position=Vector2(362,94) if tv_focus else Vector2(1109,353)
 		tv_screen.size=Vector2(550,431) if tv_focus else Vector2(114,136)
 		tv_mat.set_shader_parameter("powered",night.tv_on)
-		tv_mat.set_shader_parameter("channel",night.tv_channel)
+		tv_mat.set_shader_parameter("channel",2 if night.tv_fault_left>0 else night.tv_channel)
+		tv_mat.set_shader_parameter("news_frame",NightModel.NEWS_FRAMES[night.news_index])
 		match night.tv_channel:
 			0: tv_caption.text="НОВОСТИ  •  ПРЯМОЙ ЭФИР"
 			1: tv_caption.text="АРХИВ  •  1978"
@@ -365,9 +391,10 @@ func go(next_room:int) -> void:
 	room=next_room
 	looking=false
 	tv_focus=false
+	kitchen_focus=-1
 	flicker_left=0
 	approach_left=0
-	set_scene(room,false)
+	set_scene(61 if room==3 else room,false)
 	# The apartment is quiet: transitions must NEVER play any knock-like cue.
 	if changed: room_fade=0.20
 	match room:
@@ -377,8 +404,43 @@ func go(next_room:int) -> void:
 			set_message("Телевизор работает. Можно смотреть, менять канал или выключить его." if night.tv_on else "Телевизор выключен. В тишине слышен дождь.")
 		2:
 			set_message("Телефон звонит. Кто-то пытается связаться с тобой." if night.ring_active else ("Трубка снята." if night.phone_off_hook else "Старый телефон молчит. Можно позвонить."))
+		3:
+			set_message("На кухне пахнет сыростью. В раковине посуда, на столе кружка." if night.kitchen_light_on else "На кухне темно. Нащупай выключатель.")
 	sync_audio()
 	refresh()
+
+func switch_kitchen() -> void:
+	if room!=3 or state!="playing": return
+	var lit:=night.kitchen_switch()
+	play_effect("electric")
+	apply_kitchen_light()
+	set_message("Лампочка снова загорелась." if lit else "Свет погас. Мухи у мусора продолжают жужжать.")
+	refresh()
+
+func inspect_kitchen(place:int) -> void:
+	if state!="playing" or room!=3: return
+	if kitchen_focus==place:
+		kitchen_focus=-1
+		set_scene(61,false)
+		set_message("Ты снова осматриваешь кухню.")
+	elif not night.kitchen_light_on:
+		set_message(night.kitchen_search(place))
+	else:
+		kitchen_focus=place
+		var ids:=[63,62,64]
+		set_scene(ids[place],false)
+		if place==0: play_effect("cup")
+		set_message(night.kitchen_search(place))
+	sync_audio()
+	refresh()
+
+func apply_kitchen_light() -> void:
+	if room!=3 or state!="playing": return
+	var value:=1.06 if night.kitchen_light_on else 0.18
+	if night.kitchen_flicker>0.0:
+		# A slow irregular dimming rather than intense full-screen flashes.
+		value=0.38+0.60*absf(sin(visual_time*3.7))
+	room_mat.set_shader_parameter("brightness",value)
 
 func look() -> void:
 	if state!="playing" or room!=0:
@@ -393,7 +455,7 @@ func look() -> void:
 			flicker_left=night.rng.randf_range(0.6,1.5)
 		if night.phase=="visitor" and night.current.kind!="empty" and night.rng.randf()<0.14:
 			approach_left=1.4
-		set_message(night.current.intro)
+		set_message(night.current.intro+(" В чужих голосах слышится странное эхо." if night.phase=="incident" else ""))
 	else:
 		set_message("Пустая лестничная площадка. Старое стекло искажает изображение.")
 	set_scene(idx,true)
@@ -430,7 +492,7 @@ func toggle_tv() -> void:
 	refresh()
 
 func next_channel() -> void:
-	if state!="playing" or room!=1 or not night.tv_on: return
+	if state!="playing" or room!=1 or not night.tv_on or night.tv_fault_left>0: return
 	play_effect("static")
 	set_message(night.tv_next())
 	if not tv_focus:
@@ -510,22 +572,22 @@ func show_end() -> void:
 	if night.ending!="death":
 		heading="РАССВЕТ"
 		match night.ending:
-			"truth": detail="Ты спас людей и собрал обе улики. Теперь знаешь: существа копируют голоса, но не воспоминания."
+			"truth": detail="Ты спас людей и собрал четыре улики. Кто-то подменяет жильцов: они копируют голоса, но не воспоминания. Дождись помощи."
 			"rescue": detail="Ты спас людей и пережил ночь. Тайна ещё не раскрыта."
 			"survive": detail="Ты выжил, но слишком многим не смог помочь."
 			"alone": detail="Ты никого не впустил. Рассвет пришёл, но за дверью больше не слышно живых."
-	label(overlay,Rect2(75,74,1130,45),"DON'T OPEN  /  ALPHA 0.3",20,MUTED,true)
+	label(overlay,Rect2(75,74,1130,45),"DON'T OPEN  /  ALPHA 0.4",20,MUTED,true)
 	label(overlay,Rect2(65,135,1150,100),heading,56,Color("#cc8d85") if night.ending=="death" else GOLD,true)
 	label(overlay,Rect2(180,252,920,108),detail,27,INK,true)
-	label(overlay,Rect2(180,365,920,55),"Спасено: %d   •   Улики: %d / 2   •   События: %d" % [night.rescued,int(night.clue_tv)+int(night.clue_call),night.incident_seen],24,MUTED,true)
+	label(overlay,Rect2(180,365,920,55),"Спасено: %d   •   Улики: %d / 4   •   События: %d" % [night.rescued,night.clue_count(),night.incident_seen],24,MUTED,true)
 	button(overlay,Rect2(380,452,520,72),"НОВАЯ НОЧЬ",start,true)
 	button(overlay,Rect2(380,536,520,60),"В ГЛАВНОЕ МЕНЮ",show_menu)
 	label(overlay,Rect2(240,616,800,35),"Следующее прохождение создаст новую последовательность событий.",17,MUTED,true)
 
 func refresh() -> void:
 	if state!="playing": return
-	room_label.text=("ГЛАЗОК" if looking else ["ПРИХОЖАЯ","ГОСТИНАЯ","СПАЛЬНЯ"][room])
-	progress_label.text="Спасено: %d    Улики: %d/2" % [night.rescued,int(night.clue_tv)+int(night.clue_call)]
+	room_label.text=("ГЛАЗОК" if looking else ["ПРИХОЖАЯ","ГОСТИНАЯ","СПАЛЬНЯ","КУХНЯ"][room])
+	progress_label.text="Спасено: %d    Улики: %d/4" % [night.rescued,night.clue_count()]
 	time_label.text=night.clock()
 	alert_label.text="СТУК У ДВЕРИ" if night.phase=="visitor" else ("ШУМ В ПОДЪЕЗДЕ" if night.phase=="incident" else "КВАРТИРА ЗАПЕРТА")
 	timer_label.text="Посетитель ждёт: %02d сек." % int(ceil(night.countdown)) if night.phase=="visitor" else ("Событие за дверью: %02d сек." % int(ceil(night.countdown)) if night.phase=="incident" else "До рассвета ещё есть время")
@@ -533,22 +595,30 @@ func refresh() -> void:
 	phone_hint.text="ТЕЛЕФОН ЗВОНИТ  %02d" % maxi(0,int(ceil(night.ring_left)))
 	tv_status.visible=room==1
 	tv_status.text=("ТЕЛЕВИЗОР  /  "+NightModel.CHANNELS[night.tv_channel]) if night.tv_on else "ТЕЛЕВИЗОР  /  ВЫКЛЮЧЕН"
+	if night.tv_fault_left>0: tv_status.text="ТЕЛЕВИЗОР  /  СБОЙ СИГНАЛА"
 	nav_buttons[0].text="НАЗАД В ПРИХОЖУЮ" if looking else "ПРИХОЖАЯ"
 	nav_buttons[0].disabled=room==0 and not looking
 	nav_buttons[1].disabled=room==1
 	nav_buttons[1].text="ГОСТИНАЯ  •  ТВ" if night.tv_on else "ГОСТИНАЯ"
 	nav_buttons[2].disabled=room==2
 	nav_buttons[2].text="ТЕЛЕФОН ЗВОНИТ !" if night.ring_active else "ТЕЛЕФОН"
+	nav_buttons[3].disabled=room==3 and kitchen_focus<0
+	nav_buttons[3].text="НАЗАД НА КУХНЮ" if room==3 and kitchen_focus>=0 else "КУХНЯ"
 	controls.inspect.visible=room==0 and not looking
+	for key in ["kitchen_light","kitchen_cup","kitchen_sink","kitchen_window"]: controls[key].visible=room==3
+	controls.kitchen_light.text="ВЫКЛЮЧИТЬ СВЕТ" if night.kitchen_light_on else "ВКЛЮЧИТЬ СВЕТ"
+	controls.kitchen_cup.text="НАЗАД" if kitchen_focus==0 else "КРУЖКА"
+	controls.kitchen_sink.text="НАЗАД" if kitchen_focus==1 else "РАКОВИНА"
+	controls.kitchen_window.text="НАЗАД" if kitchen_focus==2 else "ОКНО"
 	for key in ["tv","tv_power","tv_channel"]: controls[key].visible=room==1 and not tv_focus
 	tv_body.visible=room==1 and tv_focus
-	controls.body_channel.disabled=not night.tv_on
+	controls.body_channel.disabled=not night.tv_on or night.tv_fault_left>0
 	controls.body_power_label.text="ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ"
 	message_panel.position.y=545 if tv_focus else 473
 	message.add_theme_font_size_override("font_size",20 if tv_focus else 22)
 	controls.tv.text="НАЗАД ОТ ТЕЛЕВИЗОРА" if tv_focus else "СМОТРЕТЬ ТЕЛЕВИЗОР"
 	controls.tv_power.text="ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ"
-	controls.tv_channel.disabled=not night.tv_on
+	controls.tv_channel.disabled=not night.tv_on or night.tv_fault_left>0
 	for key in ["phone","dial_help","dial_neighbor","phone_log"]: controls[key].visible=room==2
 	controls.phone.text="ПОЛОЖИТЬ ТРУБКУ" if night.phone_off_hook else "СНЯТЬ ТРУБКУ"
 	controls.dial_help.disabled=not night.phone_off_hook
@@ -564,6 +634,7 @@ func stop_audio() -> void:
 	if is_instance_valid(phone_audio): phone_audio.stop()
 	if is_instance_valid(tv_audio): tv_audio.stop()
 	if is_instance_valid(clock_audio): clock_audio.stop()
+	if is_instance_valid(flies_audio): flies_audio.stop()
 	tv_audio_channel=-1
 	for p in audio_players.values(): p.stop()
 
@@ -599,8 +670,13 @@ func setup_audio() -> void:
 	clock_audio.stream=stream_or("res://assets/clock_03.ogg")
 	add_child(clock_audio)
 	clock_audio.finished.connect(func(): if state=="playing" and not muted: clock_audio.play())
+	flies_audio=AudioStreamPlayer.new()
+	flies_audio.stream=stream_or("res://assets/flies_04.ogg")
+	flies_audio.volume_db=-17
+	add_child(flies_audio)
+	flies_audio.finished.connect(func(): if state=="playing" and not muted and room==3: flies_audio.play())
 	music_available=ResourceLoader.exists("res://assets/tv_archive.ogg")
-	var names:Dictionary={"knock":"knock_03","attack":"scream_03","creak":"creak_03","door":"door_02","static":"switch_channel","tv_switch":"tv_switch","fight":"fight","chase":"chase","shadow":"shadow","dialtone":"dialtone","breath":"breath","receiver":"receiver"}
+	var names:Dictionary={"knock":"knock_03","attack":"scream_03","creak":"creak_03","door":"door_02","static":"switch_channel","tv_switch":"tv_switch","fight":"fight","chase":"chase","shadow":"shadow","dialtone":"dialtone","breath":"breath","receiver":"receiver","cup":"cup_04","electric":"electric_04"}
 	var fallbacks:Dictionary={"knock":"knock","attack":"attack","door":"door","static":"static","tv_switch":"static"}
 	for key in names:
 		var player:=AudioStreamPlayer.new()
@@ -615,19 +691,24 @@ func sync_audio() -> void:
 	ambient.volume_db=(-9 if room==2 else (-14 if room==0 else -12))-(8.0 if knock_duck>0 else 0.0)
 	clock_audio.volume_db=(-5 if room==1 else -18)-(8.0 if knock_duck>0 else 0.0)
 	if not clock_audio.playing and clock_audio.stream!=null: clock_audio.play()
-	phone_audio.volume_db=-7 if room==2 else -15
+	phone_audio.volume_db=-9 if room==2 else -22
+	if room==3 and not flies_audio.playing and flies_audio.stream!=null: flies_audio.play()
+	elif room!=3 and flies_audio.playing: flies_audio.stop()
+	flies_audio.volume_db=(-9 if kitchen_focus==1 else -20)-(10.0 if knock_duck>0 else 0.0)
 	if night.ring_active and not phone_audio.playing: phone_audio.play()
 	elif not night.ring_active and phone_audio.playing: phone_audio.stop()
 	if not night.tv_on:
 		tv_audio.stop()
 		tv_audio_channel=-1
 	else:
-		if tv_audio_channel!=night.tv_channel:
+		var effective_channel:=2 if night.tv_fault_left>0 else night.tv_channel
+		if tv_audio_channel!=effective_channel:
 			tv_audio.stop()
-			tv_audio_channel=night.tv_channel
-			tv_audio.stream=stream_or("res://assets/tv_archive.ogg") if night.tv_channel==1 and music_available else stream_or("res://assets/tv_noise.ogg","res://assets/static.ogg")
+			tv_audio_channel=effective_channel
+			tv_audio.stream=stream_or("res://assets/tv_archive.ogg") if effective_channel==1 and music_available else stream_or("res://assets/tv_noise.ogg","res://assets/static.ogg")
 			if tv_audio.stream!=null: tv_audio.play()
-		tv_audio.volume_db=((-9 if night.tv_channel==1 else -19) if room==1 else (-29 if night.tv_channel==1 else -35))-(10.0 if knock_duck>0 else 0.0)
+		tv_audio.volume_db=((-9 if effective_channel==1 else -19) if room==1 else (-29 if effective_channel==1 else -35))-(10.0 if knock_duck>0 else 0.0)
+		if night.tv_fault_left>0: tv_audio.volume_db=(-3 if room==1 else -22)-(10.0 if knock_duck>0 else 0.0)
 
 func play_effect(effect:String) -> void:
 	if muted or not audio_players.has(effect): return
@@ -640,6 +721,8 @@ func play_effect(effect:String) -> void:
 			sync_audio()
 		"attack": player.volume_db=-5
 		"creak": player.volume_db=-5 if room==0 else -10
+		"cup": player.volume_db=-5 if room==3 else -21
+		"electric": player.volume_db=-11 if room==3 else -24
 		"fight","chase","shadow": player.volume_db=-8 if room==0 else -16
 		_: player.volume_db=-14
 	player.play()
@@ -679,7 +762,8 @@ func _process(delta:float) -> void:
 		dark_flash.color=Color(0,0,0,room_fade*2.7)
 	else:
 		dark_flash.color=Color(0,0,0,0)
-	var events:=night.advance(delta,looking)
+	var events:=night.advance(delta,looking,room==3)
+	if room==3: apply_kitchen_light()
 	for event in events:
 		match event:
 			"knock":
@@ -700,7 +784,27 @@ func _process(delta:float) -> void:
 				sync_audio()
 				if room==1: set_message("Телевизор включился сам. "+(night.tv_read() if tv_focus else NightModel.CHANNELS[night.tv_channel]))
 			"tv_news":
+				update_crt()
 				if room==1 and tv_focus: set_message(night.tv_read())
+			"tv_fault":
+				update_crt()
+				sync_audio()
+				play_effect("static")
+				if room==1: set_message("Телевизор внезапно зашипел. Изображение исчезло.")
+			"tv_fault_off":
+				room_mat.set_shader_parameter("tv_lit",false)
+				update_crt()
+				sync_audio()
+				play_effect("tv_switch")
+				if room==1: set_message("Щелчок — телевизор выключился сам.")
+			"kitchen_flicker":
+				play_effect("electric")
+				if room==3: set_message("Лампочка на кухне начала мерцать.")
+			"kitchen_dark":
+				if room==3: set_message("Свет погас сам. Включи его, чтобы осмотреться.")
+			"kitchen_cup":
+				play_effect("cup")
+				if room==3: set_message("Ложка сама звякнула о кружку.")
 			"hall_fight","hall_chase","hall_shadow":
 				play_effect(event.trim_prefix("hall_"))
 				if looking: look()

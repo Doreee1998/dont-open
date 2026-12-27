@@ -31,18 +31,19 @@ func _initialize() -> void:
 			if v.kind=="incident": incidents+=1
 			if v.kind not in ["empty","incident"]:
 				all_people[v.name]=true
-				check(v.image in [4,5,6,9,10,13,14,15,16,17,18,22,23,24,25,26,27,35,36,37,38,39,40,41,42,43],"Visibly supernatural visitor image")
+				check(v.image in [4,5,6,9,10,13,14,15,16,17,18,22,23,24,25,26,27,35,36,37,38,39,40,41,42,43,52,53,54,55,56,57,58,59,60],"Visibly supernatural visitor image")
 				check((v.memory_first==v.memory_second)==(v.kind=="human"),"Unfair clue")
 				if not roles_by_face.has(v.image): roles_by_face[v.image]={}
 				roles_by_face[v.image][v.kind]=true
 				if v.name in prior: total_repeats+=1
-		check(humans==5 and monsters==3 and incidents==2,"Bad deck composition")
+		check(humans==7 and monsters==6 and incidents==3,"Bad deck composition")
 		keys["|".join(unique)]=true
 		prior=[]
 		for v in n.deck:
 			if v.kind not in ["empty","incident"]: prior.append(v.name)
 		n.clue_tv=true
 		n.clue_call=true
+		check(n.kitchen_search(n.kitchen_secret).length()>0 and n.clue_kitchen,"Kitchen secret missing")
 		for i in range(Model.COUNT):
 			n.next_visitor()
 			n.inspect()
@@ -61,7 +62,7 @@ func _initialize() -> void:
 		n.next_visitor()
 		check(n.phase=="finished" and n.ending=="truth","Perfect run not ending with truth")
 	check(keys.size()>2900,"Generation does not vary enough")
-	check(all_people.size()==26,"Pool did not include all 26")
+	check(all_people.size()==35,"Pool did not include all 35")
 	for roles in roles_by_face.values():
 		check(roles.size()==3,"Visitor appearance reveals role")
 	check(total_repeats==0,"Prior-night identity exclusion failed")
@@ -90,7 +91,7 @@ func _initialize() -> void:
 	n.tv_due=0.25
 	check("tv_auto" in n.advance(0.5,false),"TV doesn't auto-start")
 	check(n.tv_on and n.tv_channel!=channel,"TV auto-start didn't change channel")
-	n.tv_channel=0
+	n.tv_channel=3
 	n.tv_read()
 	check(n.clue_tv,"News clue")
 	n.independent_ring_due=0.1
@@ -102,9 +103,62 @@ func _initialize() -> void:
 	n.answer_phone()
 	check(n.dial("02").length()>0 and n.clue_call,"Dial emergency")
 	n.hang_up()
+	n.ring_cooldown=0
+	n.phase="waiting"
+	n.countdown=30.0
 	n.independent_ring_due=0.1
 	n.advance(0.2,false)
-	n.advance(16.0,false)
+	n.advance(9.0,false)
 	check(n.missed_calls>=1,"Missed calls not recorded")
+	# Every news item is unique within the first news cycle.
+	n.reset(3333)
+	var headlines:Dictionary={}
+	for i in range(Model.NEWS.size()):
+		check(not headlines.has(n.tv_text),"Repeated news before exhaustion")
+		headlines[n.tv_text]=true
+		if i<Model.NEWS.size()-1: n._update_tv_text()
+	# An autonomous failure starts and then shuts down the TV.
+	n.tv_fault_due=0.1
+	check("tv_fault" in n.advance(0.2,false),"TV hiss not scheduled")
+	check(n.tv_fault_left>0 and n.tv_on,"TV fault wrong state")
+	check("tv_fault_off" in n.advance(2.0,false) and not n.tv_on,"TV didn't shut off")
+	n.kitchen_light_due=0.1
+	check("kitchen_flicker" in n.advance(0.2,false,true),"No kitchen flicker")
+	check("kitchen_dark" in n.advance(2.5,false,true) and not n.kitchen_light_on,"Light didn't go out")
+	check(not n.clue_kitchen and n.kitchen_search(n.kitchen_secret).begins_with("В темноте"),"Dark secret readable")
+	check(n.kitchen_switch(),"Light switch didn't restore")
+	n.kitchen_search(n.kitchen_secret)
+	check(n.clue_kitchen,"Secret not collected")
+	# Simulate ordinary full-length nights at one-second intervals.
+	var max_calls:=0
+	var min_gap:=9999.0
+	var total_calls:=0
+	var total_seconds:=0.0
+	for seed in range(1001,1151):
+		n.reset(seed)
+		var last_call:=-9999.0
+		var texts:Dictionary={}
+		var loops:=0
+		while n.phase not in ["finished","dead"] and loops<1300:
+			loops+=1
+			var looking:=n.phase=="visitor" and n.event_elapsed>3.0
+			if looking: n.inspect()
+			var events:=n.advance(1.0,looking,loops%37<10)
+			if "ring" in events:
+				if last_call>=0: min_gap=minf(min_gap,n.elapsed-last_call)
+				last_call=n.elapsed
+				var response:=n.answer_phone()
+				check(not texts.has(response),"Repeated phone dialogue within night")
+				texts[response]=true
+				n.hang_up()
+			if n.phase=="visitor" and n.event_elapsed>18.0:
+				n.decide(n.current.kind=="human")
+		check(n.phase=="finished","Timed simulation did not finish")
+		check(n.ring_count<=Model.MAX_RINGS,"Too many calls")
+		max_calls=maxi(max_calls,n.ring_count)
+		total_calls+=n.ring_count
+		total_seconds+=n.elapsed
+	check(min_gap>=115.0,"Phone cooldown too short")
+	print("Phone pacing: max=",max_calls," min gap=",min_gap," average=",float(total_calls)/150.0," night average seconds=",total_seconds/150.0)
 	print("TESTS: 3000 nights; distinct orders=",keys.size(),"; visitor pool=",all_people.size(),"; repeats from previous night=",total_repeats,"; encounters=",distributions,"; failures=",failures)
 	quit(1 if failures>0 else 0)
