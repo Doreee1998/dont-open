@@ -19,6 +19,7 @@ func _initialize() -> void:
 		n.reset(s,prior,story_history)
 		check(n.deck.size()==Model.COUNT,"Incorrect encounter count")
 		var names:Dictionary={}
+		var faces:Dictionary={}
 		var humans:=0
 		var monsters:=0
 		var incidents:=0
@@ -33,20 +34,22 @@ func _initialize() -> void:
 			if v.kind=="incident": incidents+=1
 			if v.kind not in ["empty","incident"]:
 				all_people[v.name]=true
-				check(v.image in [4,5,6,9,10,13,14,15,16,17,18,22,23,24,25,26,27,35,36,37,38,39,40,41,42,43,52,53,54,55,56,57,58,59,60],"Visibly supernatural visitor image")
+				check(v.image in [4,5,6,9,10,11,13,14,15,16,17,18,22,23,24,25,26,27,29,35,36,37,38,39,40,41,42,43,52,53,54,55,56,57,58,59,60],"Visibly supernatural visitor image")
 				check((v.memory_first==v.memory_second)==(v.kind=="human"),"Unfair clue")
 				check(v.has("q3") and str(v.q3).length()>10 and v.has("q4") and str(v.q4).length()>10,"Additional questions missing")
-				if story_history.has(v.name): check(v.story_index!=story_history[v.name],"Same story upon returning visitor")
+				if story_history.has(v.name) and v.story_index<2: check(v.story_index!=story_history[v.name],"Same original story upon returning visitor")
+				check(not faces.has(v.image),"Duplicated portrait within night")
+				faces[v.image]=true
 				all_dialogues[str(v.image)+"/"+str(v.story_index)]=true
 				if not roles_by_face.has(v.image): roles_by_face[v.image]={}
 				roles_by_face[v.image][v.kind]=true
-				if v.name in prior: total_repeats+=1
+				if v.image in prior: total_repeats+=1
 		check(humans==7 and monsters==6 and incidents==3,"Bad deck composition")
 		keys["|".join(unique)]=true
 		story_history.merge(n.story_variants,true)
 		prior=[]
 		for v in n.deck:
-			if v.kind not in ["empty","incident"]: prior.append(v.name)
+			if v.kind not in ["empty","incident"]: prior.append(v.image)
 		n.clue_tv=true
 		n.clue_call=true
 		check(n.kitchen_search(n.kitchen_secret).length()>0 and n.clue_kitchen,"Kitchen secret missing")
@@ -68,8 +71,8 @@ func _initialize() -> void:
 		n.next_visitor()
 		check(n.phase=="finished" and n.ending=="truth","Perfect run not ending with truth")
 	check(keys.size()>2900,"Generation does not vary enough")
-	check(all_people.size()==35,"Pool did not include all 35")
-	check(all_dialogues.size()==70,"Dialogue variants not all used")
+	check(all_people.size()==72,"Pool did not include all 72")
+	check(all_dialogues.size()==107,"Dialogue variants not all used")
 	for roles in roles_by_face.values():
 		check(roles.size()==3,"Visitor appearance reveals role")
 	check(total_repeats==0,"Prior-night identity exclusion failed")
@@ -279,6 +282,44 @@ func _initialize() -> void:
 	check(n.dial("47").contains("трубах") and n.phone_query(1).length()>10,"47 number")
 	check(n.dial("00").contains("воду"),"Secret number")
 	check(n.phone_history.size()==8,"Call history")
+	n.finish()
+	check(n.ending=="alone" and n.morning_report().size()==3,"Alone report")
+	n.reset(117)
+	n.rescued=7
+	n.finish()
+	check(n.ending=="rescue" and n.morning_report()[0].contains("семерых"),"Full rescue report")
+	n.reset(118)
+	n.rescued=4
+	n.rejected=3
+	n.finish()
+	check(n.ending=="survive" and n.morning_report()[0].contains("3") and n.morning_report()[0].contains("4"),"Partial report")
+	n.clue_tv=true
+	n.clue_call=true
+	n.clue_hall=true
+	n.clue_balcony=true
+	n.finish()
+	check(n.ending=="partial_truth","Partial truth")
+	n.reset(119)
+	n.balcony_due=0.1
+	check("balcony_wind" in n.advance(0.2,false) and n.balcony_open,"Wind opens balcony")
+	n.toggle_balcony()
+	check(not n.balcony_open and n.balcony_due>30,"Close balcony")
+	n.fear=80
+	n._sync_fear()
+	var seen_yard:Dictionary={}
+	var seen_window:Dictionary={}
+	for i in range(35):
+		n.phase="waiting"
+		n.countdown=9999
+		n.yard_left=0
+		n.yard_due=0.1
+		n.window_stage=0
+		n.window_due=0.1
+		n.advance(0.2,false,false,false,false,true)
+		seen_yard[n.yard_event]=true
+		seen_window[n.window_kind]=true
+		n.advance(0.2,false,false,false,false,true)
+	check(seen_yard.size()==6 and seen_window.size()==6 and n.clue_balcony,"High fear event variety")
 	n.finish()
 	check(n.clock()=="06:00" and n.game_minutes()==1800.0,"Dawn clock")
 	print("Fear and anomalies: wrong decision, timeout, safe refusal, dialogue order, mirror and window, panic all tested")

@@ -18,6 +18,9 @@ const ADDED = preload("res://scripts/people_02.gd").PEOPLE
 const ORDINARY = preload("res://scripts/people_03.gd").PEOPLE
 # Paired recollections: a copy mixes up a concrete fact. Not a visual tell.
 const Dialogues = preload("res://scripts/dialogues_05.gd")
+const NewPeople = preload("res://scripts/dialogues_07.gd")
+const ADDRESS = "Липовая улица, дом 17, квартира 46"
+const PEOPLE_COUNT = 7
 const PLEAS = [
 	"«Помогите! Пожалуйста, откройте!»",
 	"«Не оставляйте меня здесь!»",
@@ -39,7 +42,7 @@ const EMPTY_SECOND = {"name":"Повторный пустой стук","image":
 const KITCHEN_NOTES = [
 	"На столе лежит записка: «Они не помнят вчерашнего дня. Если кто-то врёт, сравни детали».",
 	"За стопкой тарелок лежит мокрый лист: «Не верьте отражениям. Двойники приходят после тьмы».",
-	"В оконной раме зажата выцветшая записка: «Сигнал из подъезда слышен до рассвета. Это не люди»."
+	"В оконной раме зажата выцветшая записка: «В подвале блок оповещения. Частота 46; даже без питания сигнал не прекращается»."
 ]
 const FIRST_DELAY = 12.0
 const CHANNELS = ["НОВОСТИ", "АРХИВ • 1978", "НЕТ СИГНАЛА", "ЭКСТРЕННЫЙ ЭФИР"]
@@ -48,7 +51,7 @@ const NEWS = [
 	"СВОДКА: горожане сообщают о длинных тенях на стенах. Источник света не найден.",
 	"КАДРЫ НАБЛЮДЕНИЯ: камера записала двух одинаковых людей у одного подъезда.",
 	"ПРЯМОЙ ЭФИР: исчезли несколько жильцов. Родственники слышат их голоса за запертыми дверями.",
-	"СРОЧНО: в трёх районах пропал свет. Диспетчеры не отвечают на звонки.",
+	"СРОЧНО: дома на Липовой улице обесточены. На частоте 46 слышны неизвестные голоса.",
 	"СВИДЕТЕЛИ: на улице кто-то повторяет имена прохожих. Никто не видел лица.",
 	"ВОЗМОЖНАЯ АНОМАЛИЯ: тени движутся без людей, записи переданы службе оповещения.",
 	"ПРЕДУПРЕЖДЕНИЕ: двойники повторяют слова, но путают детали. Проверьте их воспоминания."
@@ -81,6 +84,19 @@ const MIRROR_TEXTS = [
 	["ТЫ СЛЕДУЮЩИЙ", "ТЫ ИХ НЕ ПУСТИЛ", "ОНО В КВАРТИРЕ"],
 	["Я УЖЕ ЗДЕСЬ", "ТЕБЕ НЕ СПРЯТАТЬСЯ", "ПОСМОТРИ НАЗАД"]
 ]
+const YARD_EVENTS = ["качели","фары","двойник","погоня","тень над качелями","тишина"]
+const WINDOW_EVENTS = ["фары","фонарь","погоня","двойник","тьма","наблюдатель"]
+var rescued_names: Array[String] = []
+var lost_names: Array[String] = []
+var balcony_open := false
+var balcony_due := 65.0
+var yard_due := 999.0
+var yard_left := 0.0
+var yard_event := ""
+var last_yard := ""
+var window_kind := "погоня"
+var last_window := ""
+var clue_balcony := false
 var fear_tier := 0
 var mirror_text := ""
 var mirror_total := 0.0
@@ -188,9 +204,17 @@ func _shuffle(array: Array) -> void:
 func _pick(pool: Array, amount: int, recent: Array) -> Array:
 	var fresh: Array = []
 	var repeated: Array = []
+	var recent_faces: Array = recent.duplicate()
 	for v in pool:
-		if v.name in recent: repeated.append(v)
+		if v.name in recent: recent_faces.append(v.image)
+		if NewPeople.PEOPLE[v.image][0] in recent: recent_faces.append(v.image)
+		if v.image in recent_faces: repeated.append(v)
 		else: fresh.append(v)
+	# Recheck after resolving names from old saved versions.
+	for v in fresh.duplicate():
+		if v.image in recent_faces:
+			fresh.erase(v)
+			repeated.append(v)
 	_shuffle(fresh)
 	_shuffle(repeated)
 	fresh.append_array(repeated)
@@ -204,27 +228,44 @@ func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {})
 	var ordinary: Array = []
 	for v in VISITORS + EXTRA + ADDED + ORDINARY + MORE:
 		if v.kind=="human": ordinary.append(v)
+	ordinary.append({"name":"Надежда","image":11,"kind":"human"})
+	ordinary.append({"name":"Кирилл","image":29,"kind":"human"})
 	var selected := _pick(ordinary,13,recent)
 	var roles := ["human","human","human","human","human","human","human","mimic","mimic","mimic","mimic","monster","monster"]
 	_shuffle(roles)
 	for i in range(selected.size()):
 		var person: Dictionary=selected[i].duplicate()
 		person.kind=roles[i]
-		var stories: Array=Dialogues.STORIES[person.image]
-		var choice:=rng.randi_range(0,stories.size()-1)
-		if previous_stories.has(person.name):
-			choice=(int(previous_stories[person.name])+1)%stories.size()
+		var alt: Array=NewPeople.PEOPLE[person.image]
+		var force_alt:=not Dialogues.STORIES.has(person.image)
+		var use_alt:=force_alt or rng.randf()<0.52
+		if not force_alt and previous_stories.has(alt[0]) and not previous_stories.has(person.name): use_alt=false
+		var choice:=0
+		if use_alt:
+			person.name=alt[0]
+			choice=2
+			person.intro=alt[1]
+			person.q1=person.name+". "+str(alt[2])
+			person.q2=alt[3] if person.kind=="human" else alt[4]
+			person.q3=alt[5]
+			person.q4=alt[6]
+		else:
+			var stories: Array=Dialogues.STORIES[person.image]
+			choice=rng.randi_range(0,stories.size()-1)
+			if previous_stories.has(person.name):
+				choice=(int(previous_stories[person.name])+1)%stories.size()
+			var story:Array=stories[choice]
+			person.intro=story[0]
+			person.q1=person.name+". "+str(story[1])
+			person.q2=story[2] if person.kind=="human" else story[3]
+			person.q3=story[4]
+			person.q4=Dialogues.FRIGHTS[person.image][choice]
+		# Alternate profiles have one authored history; profile change is preferred on repeat.
 		story_variants[person.name]=choice
-		var story:Array=stories[choice]
-		person.intro=story[0]
-		person.q1=person.name+". "+str(story[1])
-		person.q2=story[2] if person.kind=="human" else story[3]
-		person.q3=story[4]
-		person.q4=Dialogues.FRIGHTS[person.image][choice]
 		person.story_index=choice
 		person.memory_first=choice
-		person.memory_second=choice if person.kind=="human" else 1-choice
-		person.female=person.image in Dialogues.WOMEN
+		person.memory_second=choice if person.kind=="human" else (choice+1)%3
+		person.female=person.image in Dialogues.WOMEN or person.image==11
 		deck.append(person)
 	deck.append(EMPTY.duplicate())
 	deck.append(EMPTY_SECOND.duplicate())
@@ -240,6 +281,17 @@ func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {})
 	index=-1
 	rescued=0
 	rejected=0
+	rescued_names.clear()
+	lost_names.clear()
+	balcony_open=false
+	balcony_due=rng.randf_range(52.0,95.0)
+	yard_due=999.0
+	yard_left=0.0
+	yard_event=""
+	last_yard=""
+	window_kind="погоня"
+	last_window=""
+	clue_balcony=false
 	clue_tv=false
 	clue_call=false
 	clue_kitchen=false
@@ -381,6 +433,8 @@ func _sync_fear() -> void:
 	bath_due=minf(bath_due,_interval(9,16))
 	tap_due=minf(tap_due,_interval(12,22))
 	window_due=minf(window_due,_interval(15,28))
+	yard_due=minf(yard_due,_interval(12,24))
+	balcony_due=minf(balcony_due,_interval(35,60))
 	kitchen_light_due=minf(kitchen_light_due,_interval(8,15))
 	tv_fault_due=minf(tv_fault_due,_interval(25,42))
 	tv_shift_due=minf(tv_shift_due,_interval(12,24))
@@ -484,7 +538,7 @@ func tv_read() -> String:
 	return tv_text
 
 func clue_count() -> int:
-	return int(clue_tv)+int(clue_call)+int(clue_kitchen)+int(clue_hall)+int(clue_mirror)+int(clue_window)
+	return int(clue_tv)+int(clue_call)+int(clue_kitchen)+int(clue_hall)+int(clue_mirror)+int(clue_window)+int(clue_balcony)
 
 func kitchen_switch() -> bool:
 	if phase not in ["waiting","visitor","incident"]: return kitchen_light_on
@@ -503,7 +557,7 @@ func kitchen_search(place:int) -> String:
 		1: return "В раковине немытые тарелки; над мусором кружат мухи."
 		_: return "За окном пустой двор. На стекле бесшумно стекает дождь."
 
-func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: bool=false, mirror_watch: bool=false) -> Array[String]:
+func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: bool=false, mirror_watch: bool=false, balcony_watch: bool=false) -> Array[String]:
 	var events: Array[String]=[]
 	if phase not in ["waiting","visitor","incident","panic_pending"]: return events
 	elapsed+=dt
@@ -534,6 +588,30 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 				ending="panic"
 				events.append("panic")
 		return events
+	# Wind is physical even at zero fear; supernatural events unlock later.
+	if not balcony_open:
+		balcony_due-=dt
+		if balcony_due<=0:
+			balcony_open=true
+			_hint("В ГОСТИНОЙ: ХЛОПНУЛА БАЛКОННАЯ ДВЕРЬ",10)
+			events.append("balcony_wind")
+	if yard_left>0:
+		yard_left=maxf(0.0,yard_left-dt)
+		if balcony_watch: clue_balcony=true
+		if yard_left==0:
+			yard_event=""
+			events.append("yard_end")
+			yard_due=_interval(44,80)
+	elif fear_tier>0:
+		yard_due-=dt
+		if yard_due<=0:
+			var options:Array=YARD_EVENTS.slice(0,2 if fear_tier==1 else (4 if fear_tier==2 else 6))
+			options.erase(last_yard)
+			yard_event=options[rng.randi_range(0,options.size()-1)]
+			last_yard=yard_event
+			yard_left=15.0
+			_hint("ВО ДВОРЕ СЛЫШЕН СТРАННЫЙ ШУМ",12)
+			events.append("yard_start")
 	if fear_tier>0:
 		if mirror_left>0:
 			mirror_left=maxf(0.0,mirror_left-dt)
@@ -594,6 +672,10 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 			window_due-=dt
 			if window_due<=0:
 				window_stage=1
+				var options:Array=WINDOW_EVENTS.slice(0,2 if fear_tier==1 else (4 if fear_tier==2 else 6))
+				options.erase(last_window)
+				window_kind=options[rng.randi_range(0,options.size()-1)]
+				last_window=window_kind
 				window_left=5.0
 				window_count+=1
 				_hint("ВО ДВОРЕ МЕРЦАЮТ ФОНАРИ",10)
@@ -803,8 +885,10 @@ func decide(allow: bool, timed_out: bool=false) -> String:
 		return "death"
 	if allow and last_kind=="human":
 		rescued+=1
+		rescued_names.append(current.name)
 	elif not allow and last_kind=="human":
 		rejected+=1
+		lost_names.append(current.name)
 		fear=mini(100,fear+(26 if timed_out else 20))
 		_schedule_loss()
 	elif timed_out and last_kind in ["mimic","monster"]:
@@ -829,10 +913,53 @@ func finish() -> void:
 	ring_active=false
 	ring_due=-1
 	tv_on=false
-	if rescued>=4 and clue_count()>=4: ending="truth"
-	elif rescued>=4: ending="rescue"
+	if rescued==PEOPLE_COUNT and clue_count()>=4: ending="truth"
+	elif rescued==PEOPLE_COUNT: ending="rescue"
+	elif rescued>0 and clue_count()>=4: ending="partial_truth"
 	elif rescued>0: ending="survive"
 	else: ending="alone"
+
+func toggle_balcony() -> String:
+	balcony_open=not balcony_open
+	if not balcony_open: balcony_due=_interval(48,99)
+	return "Дверь распахнулась. В лицо ударил холодный ветер." if balcony_open else "Ты прикрыл старую раму. Замок держится плохо."
+
+func window_caption() -> String:
+	if window_stage==0: return "Дождь стекает по стеклу. Двор тих."
+	if window_stage==1: return "Фонарь за окном начинает мерцать."
+	if window_stage==3: return "Двор затих. На мокром асфальте остались только отражения."
+	match window_kind:
+		"фары": return "У пустой машины вспыхнули фары. За рулём никого."
+		"фонарь": return "Один фонарь продолжает гореть после отключения всей улицы."
+		"погоня": return "Человек бежит через двор, за ним — длинная тень."
+		"двойник": return "Два одинаковых силуэта идут навстречу друг другу."
+		"тьма": return "Все фонари погасли. Из темноты слышен короткий крик."
+		_: return "Под окном стоит фигура. Она не отводит взгляд."
+
+func yard_caption() -> String:
+	match yard_event:
+		"качели": return "Качели раскачиваются всё сильнее, хотя площадка пуста."
+		"фары": return "У припаркованной машины вспыхнули фары."
+		"двойник": return "У гаража стоят две одинаковые тени."
+		"погоня": return "Кто-то мчится вдоль гаражей. За ним скользит тень."
+		"тень над качелями": return "Над пустыми качелями неподвижно зависла тёмная фигура. Это не похоже на человека."
+		"тишина": return "Качели внезапно замерли. Даже дождь кажется тише."
+		_: return "Дом напротив обесточен. Ветер раскачивает пустые качели."
+
+func morning_report() -> Array[String]:
+	var report: Array[String] = []
+	if rescued==PEOPLE_COUNT:
+		report.append("Доброе утро. Жилец квартиры №46 дома №17 на Липовой улице спас всех семерых обратившихся к нему за помощью. Нападения существ прекратились на рассвете.")
+	elif rescued>0:
+		report.append("В подъезде дома №17 на Липовой улице обнаружены погибшие: %d. Есть и выжившие — %d жильцов укрылись в квартире №46." % [rejected,rescued])
+	else:
+		report.append("В доме №17 на Липовой улице помощь не была оказана ни одному из посетителей квартиры №46. Спасатели проверяют подъезд.")
+	if clue_count()>=4:
+		report.append("Следствие обнаружило в подвале старый релейный блок оповещения. Он передавал запись на частоте 46 даже после отключения питания. Его голоса повторяли жильцов, но путали воспоминания.")
+	else:
+		report.append("Полиция оцепила двор. Причина отключения света и странных голосов пока не установлена. Жителей просят оставаться дома до завершения проверки.")
+	report.append("06:01. В квартире №46 телефон снова звонит. На линии тишина. В эфире слышно: «Это ещё не конец».")
+	return report
 
 func game_minutes() -> float:
 	var duration:=float(current.get("duration",DEADLINE)) if phase=="incident" else (14.0 if current.get("kind","")=="empty" else DEADLINE)

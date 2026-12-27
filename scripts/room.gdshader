@@ -17,6 +17,8 @@ uniform int rain_view=0;
 uniform int water_view=0;
 uniform bool kitchen_flow=false;
 uniform bool phone_ring=false;
+uniform float mirror_steam=0.0;
+uniform bool balcony_view=false;
 float hand(vec2 p,float a,float l,float width){
 	vec2 d=vec2(sin(a),-cos(a));
 	float t=clamp(dot(p,d),0.0,l);
@@ -35,6 +37,12 @@ void fragment(){
 		u.x+=m*sin(time_value*48.0)*0.0017;
 	}
 	vec3 c=texture(atlas_tex,(cell+u)/grid_size).rgb;
+	if(balcony_view){
+		// The apartment block opposite is without power. Leave the streetlamp lit.
+		float building=box_mask(u,vec2(0.006,0.02),vec2(0.39,0.54))+box_mask(u,vec2(0.74,0.40),vec2(0.998,0.68));
+		float lit=smoothstep(0.23,0.52,max(c.r,max(c.g,c.b)));
+		c=mix(c,c*0.30,clamp(building*lit,0.0,1.0));
+	}
 	if(living_room){
 		// Keep the photographed rim and numerals. Replace only the obsolete hands.
 		vec2 p=(u-vec2(0.7235,0.1895))/vec2(0.039,0.073);
@@ -61,6 +69,30 @@ void fragment(){
 		float thin=1.0-smoothstep(0.015,0.075,abs(fract(q.x)-0.5));
 		float trail=smoothstep(0.35,0.54,fract(q.y))*(1.0-smoothstep(0.65,0.95,fract(q.y)));
 		c+=vec3(0.18,0.205,0.22)*rainmask*thin*trail*step(0.57,lane)*(0.63+0.65*fear_level);
+	}
+	if(mirror_steam>0.0){
+		float m=box_mask(u,vec2(0.195,0.026),vec2(0.883,0.855));
+		float edge_fade=smoothstep(0.195,0.26,u.x)*(1.0-smoothstep(0.82,0.883,u.x))*smoothstep(0.026,0.12,u.y)*(1.0-smoothstep(0.78,0.855,u.y));
+		float cloud=0.52+0.16*sin(u.x*23.0+sin(u.y*19.0))+0.09*sin(u.y*38.0+u.x*13.0);
+		float beads=rnd(floor(u*vec2(310.0,200.0)));
+		float bead=step(0.986,beads)*sin(fract(u.y*200.0)*3.14);
+		c=mix(c,vec3(0.59,0.57,0.51)*(0.85+0.09*beads),m*edge_fade*cloud*mirror_steam);
+		c+=bead*edge_fade*0.07;
+	}
+	if(water_view==79){
+		// Opaque dark red liquid, irregular wet glints, rippling pool at the drain.
+		float dx=abs(u.x-0.513+0.0014*sin(u.y*79.0-time_value*3.0));
+		float stream=(1.0-smoothstep(0.009,0.015,dx))*step(0.248,u.y)*step(u.y,0.90);
+		float pulse=0.5+0.5*sin(u.y*170.0-time_value*22.0+sin(u.x*980.0));
+		vec3 burgundy=vec3(0.21,0.012,0.020)+vec3(0.17,0.024,0.026)*pulse;
+		c=mix(c,burgundy,stream*0.89);
+		float glint=(1.0-smoothstep(0.0006,0.0023,abs(u.x-0.511)))*stream;
+		c+=glint*vec3(0.28,0.075,0.055)*pulse;
+		vec2 p=(u-vec2(0.515,0.898))/vec2(0.19,0.081);
+		float r=length(p);
+		float edge=1.0-smoothstep(0.73,1.04,r+0.055*sin(18.0*atan(p.y,p.x)));
+		float rip=0.5+0.5*sin(r*38.0-time_value*11.0);
+		c=mix(c,vec3(0.15,0.011,0.015)+vec3(0.11,0.014,0.018)*rip,edge*0.52);
 	}
 	if(water_view>0){
 		float x=water_view==77?0.509:0.512;

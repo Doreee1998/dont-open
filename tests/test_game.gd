@@ -76,10 +76,27 @@ func run() -> void:
 	g.night.window_due=0.1
 	g._process(0.2)
 	check(g.night.window_stage==1,"Window flicker")
+	g.night.window_kind="погоня"
 	g._process(5.1)
 	check(g.current_scene_index==71 and g.night.clue_window,"Window chase frame")
 	g._process(3.6)
 	check(g.current_scene_index==72,"Window running follow-through")
+	g.go(1)
+	check(g.controls.balcony.visible,"Balcony navigation")
+	g.open_balcony()
+	check(g.room==5 and g.current_scene_index==85 and g.yard_art.visible,"Balcony view")
+	g.night.balcony_open=false
+	g.toggle_balcony_door()
+	check(g.night.balcony_open,"Balcony opens")
+	g.step_balcony()
+	check(g.balcony_outside,"Step onto balcony")
+	g.night.yard_left=12.0
+	g.night.yard_event="тень над качелями"
+	g._process(0.1)
+	check(g.yard_art.event=="тень над качелями" and g.night.clue_balcony,"Yard event")
+	g.step_balcony()
+	g.toggle_balcony_door()
+	check(not g.night.balcony_open,"Balcony close")
 	g.night.next_visitor()
 	g.night.phase="visitor"
 	g.night.current=Model.VISITORS[0].duplicate()
@@ -166,6 +183,16 @@ func run() -> void:
 	check(g.current_scene_index==75,"Second panic face")
 	g._process(2.1)
 	check(g.state=="end" and g.night.ending=="panic","Panic sequence not ending")
+	g.start()
+	g.night.rescued=7
+	g.night.finish()
+	g.show_end()
+	check(g.state=="broadcast" and g.tv_screen.visible and g.broadcast_text.text.contains("семерых"),"Morning TV")
+	g.next_broadcast()
+	check(g.broadcast_page==1 and g.broadcast_text.text.contains("Полиция"),"Morning second report")
+	g.next_broadcast()
+	g.next_broadcast()
+	check(g.state=="end","Broadcast completion")
 	g.queue_free()
 	await process_frame
 	print("UI flow: start, quiet navigation, CRT power + channel, phone dial + hangup, hall incident, rescue, attack + retry; failures=",failures)
