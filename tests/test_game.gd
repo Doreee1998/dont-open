@@ -48,6 +48,25 @@ func run() -> void:
 	g.inspect_kitchen(g.night.kitchen_secret)
 	check(g.night.clue_kitchen,"Kitchen clue")
 	check(g.kitchen_focus==g.night.kitchen_secret,"Kitchen close-up")
+	g.go(4)
+	check(g.room==4 and g.controls.bath_mirror.visible and g.current_scene_index==65,"Bathroom wide scene")
+	g.controls.bath_mirror.pressed.emit()
+	check(g.bath_focus==0 and g.current_scene_index==66,"Mirror closeup")
+	g.night.mirror_due=0.1
+	g._process(0.2)
+	check(g.current_scene_index==67 and g.night.clue_mirror,"Mirror shadow")
+	g._process(4.0)
+	check(g.current_scene_index==66,"Mirror clear")
+	g.go(3)
+	g.night.kitchen_light_on=true
+	g.inspect_kitchen(2)
+	g.night.window_due=0.1
+	g._process(0.2)
+	check(g.night.window_stage==1,"Window flicker")
+	g._process(3.0)
+	check(g.current_scene_index==71 and g.night.clue_window,"Window chase frame")
+	g._process(2.1)
+	check(g.current_scene_index==72,"Window running follow-through")
 	g.night.next_visitor()
 	g.night.phase="visitor"
 	g.night.current=Model.VISITORS[0].duplicate()
@@ -57,6 +76,10 @@ func run() -> void:
 	check(g.looking and g.controls.open.visible,"Peephole decision buttons")
 	g.ask(0)
 	check(g.night.asked[0],"Dialogue question")
+	g.ask(2)
+	check(g.night.asked[2],"Third question")
+	g.ask(3)
+	check(g.night.asked[3] and g.controls.q4.visible,"Fourth question")
 	g.night.ring_due=0.2
 	g._process(0.4)
 	check(g.night.ring_active and g.phone_hint.visible,"Ring during peephole")
@@ -102,6 +125,24 @@ func run() -> void:
 	check(g.audio_players.fight.stream!=null and g.ambient.stream!=null,"New audio not loaded")
 	check(g.audio_players.attack.stream!=null and g.audio_players.creak.stream!=null and g.clock_audio.stream!=null,"Alpha 0.3 sound assets missing")
 	check(g.audio_players.cup.stream!=null and g.audio_players.electric.stream!=null and g.flies_audio.stream!=null,"Kitchen audio missing")
+	check(g.audio_players.cry_male.stream!=null and g.audio_players.cry_female.stream!=null and g.audio_players.plea_0.stream!=null and g.drip_audio.stream!=null and g.audio_players.rustle.stream!=null,"Alpha 0.5 audio missing")
+	g.night.phase="visitor"
+	g.night.current=Model.VISITORS[0].duplicate()
+	g.night.fear=80
+	g.go(0)
+	g.look()
+	g.decide(false)
+	check(g.night.fear==100 and g.night.phase=="panic_pending" and g.fear_fill.size.x>180.0,"Fear UI not full")
+	for i in range(60):
+		g._process(0.2)
+		if g.state=="panic": break
+	check(g.state=="panic","Panic sequence not started")
+	g._process(0.8)
+	check(g.current_scene_index==74,"First panic face")
+	g._process(1.7)
+	check(g.current_scene_index==75,"Second panic face")
+	g._process(2.1)
+	check(g.state=="end" and g.night.ending=="panic","Panic sequence not ending")
 	g.queue_free()
 	await process_frame
 	print("UI flow: start, quiet navigation, CRT power + channel, phone dial + hangup, hall incident, rescue, attack + retry; failures=",failures)

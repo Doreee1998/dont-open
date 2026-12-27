@@ -13,8 +13,10 @@ func _initialize() -> void:
 	var roles_by_face:Dictionary={}
 	var prior:Array=[]
 	var total_repeats:=0
+	var story_history:Dictionary={}
+	var all_dialogues:Dictionary={}
 	for s in range(1,3001):
-		n.reset(s,prior)
+		n.reset(s,prior,story_history)
 		check(n.deck.size()==Model.COUNT,"Incorrect encounter count")
 		var names:Dictionary={}
 		var humans:=0
@@ -33,11 +35,15 @@ func _initialize() -> void:
 				all_people[v.name]=true
 				check(v.image in [4,5,6,9,10,13,14,15,16,17,18,22,23,24,25,26,27,35,36,37,38,39,40,41,42,43,52,53,54,55,56,57,58,59,60],"Visibly supernatural visitor image")
 				check((v.memory_first==v.memory_second)==(v.kind=="human"),"Unfair clue")
+				check(v.has("q3") and str(v.q3).length()>10 and v.has("q4") and str(v.q4).length()>10,"Additional questions missing")
+				if story_history.has(v.name): check(v.story_index!=story_history[v.name],"Same story upon returning visitor")
+				all_dialogues[str(v.image)+"/"+str(v.story_index)]=true
 				if not roles_by_face.has(v.image): roles_by_face[v.image]={}
 				roles_by_face[v.image][v.kind]=true
 				if v.name in prior: total_repeats+=1
 		check(humans==7 and monsters==6 and incidents==3,"Bad deck composition")
 		keys["|".join(unique)]=true
+		story_history.merge(n.story_variants,true)
 		prior=[]
 		for v in n.deck:
 			if v.kind not in ["empty","incident"]: prior.append(v.name)
@@ -63,6 +69,7 @@ func _initialize() -> void:
 		check(n.phase=="finished" and n.ending=="truth","Perfect run not ending with truth")
 	check(keys.size()>2900,"Generation does not vary enough")
 	check(all_people.size()==35,"Pool did not include all 35")
+	check(all_dialogues.size()==70,"Dialogue variants not all used")
 	for roles in roles_by_face.values():
 		check(roles.size()==3,"Visitor appearance reveals role")
 	check(total_repeats==0,"Prior-night identity exclusion failed")
@@ -160,5 +167,57 @@ func _initialize() -> void:
 		total_seconds+=n.elapsed
 	check(min_gap>=115.0,"Phone cooldown too short")
 	print("Phone pacing: max=",max_calls," min gap=",min_gap," average=",float(total_calls)/150.0," night average seconds=",total_seconds/150.0)
+	# Fear and consequences are based on choices, not monster appearance.
+	n.reset(44)
+	var person:Dictionary=Model.VISITORS[0].duplicate()
+	n.phase="visitor"
+	n.current=person
+	check(n.decide(false)=="human_rejected" and n.fear==20 and n.loss_stage==1,"Wrong refusal fear")
+	var order:Array[String]=[]
+	for i in range(45):
+		for event in n.advance(0.2,false):
+			if event.begins_with("plea_") or event.begins_with("cry_"): order.append(event)
+	check(order.size()==2 and order[0].begins_with("plea_") and order[1].begins_with("cry_"),"Plea not before scream")
+	n.reset(45)
+	n.phase="visitor"
+	n.current=person
+	n.countdown=0.1
+	n.advance(0.2,false)
+	check(n.fear==26 and n.rejected==1,"Human timeout fear")
+	n.reset(46)
+	n.phase="visitor"
+	n.current=Model.VISITORS[3].duplicate()
+	n.decide(false)
+	check(n.fear==0,"Correct refusal penalized")
+	n.phase="visitor"
+	n.current=Model.VISITORS[3].duplicate()
+	n.decide(false,true)
+	check(n.fear==7,"Ignored threat fear")
+	n.phase="visitor"
+	n.current=Model.EMPTY.duplicate()
+	n.decide(false,true)
+	check(n.fear==7,"Empty knock timeout penalized")
+	n.reset(47)
+	n.fear=80
+	n.phase="visitor"
+	n.current=person
+	n.decide(false)
+	check(n.fear==100 and n.phase=="panic_pending" and not n.tv_on,"Fear maximum did not darken apartment")
+	order=[]
+	for i in range(60):
+		for event in n.advance(0.2,false):
+			if event.begins_with("plea_") or event.begins_with("cry_") or event=="panic": order.append(event)
+	check(order.size()==3 and order[0].begins_with("plea_") and order[1].begins_with("cry_") and order[2]=="panic","Panic interrupts loss sequence")
+	check(n.phase=="dead" and n.ending=="panic","Panic ending")
+	n.reset(48)
+	n.mirror_due=0.1
+	check("mirror_shadow" in n.advance(0.2,false,false,false,true) and n.clue_mirror,"Mirror shadow missing")
+	check("mirror_end" in n.advance(4.0,false,false,false,true),"Mirror shadow never ended")
+	n.window_due=0.1
+	check("window_1" in n.advance(0.2,false,true,true,false),"Lamp flicker missing")
+	check("window_2" in n.advance(3.0,false,true,true,false) and n.clue_window,"Window chase missing")
+	check("window_3" in n.advance(3.0,false,true,true,false),"Window chase follow-up missing")
+	check("window_0" in n.advance(3.0,false,true,true,false),"Window never clears")
+	print("Fear and anomalies: wrong decision, timeout, safe refusal, dialogue order, mirror and window, panic all tested")
 	print("TESTS: 3000 nights; distinct orders=",keys.size(),"; visitor pool=",all_people.size(),"; repeats from previous night=",total_repeats,"; encounters=",distributions,"; failures=",failures)
 	quit(1 if failures>0 else 0)

@@ -17,15 +17,14 @@ const EMPTY = {"name":"Никого","image":3,"kind":"empty","intro":"За дв
 const ADDED = preload("res://scripts/people_02.gd").PEOPLE
 const ORDINARY = preload("res://scripts/people_03.gd").PEOPLE
 # Paired recollections: a copy mixes up a concrete fact. Not a visual tell.
-const MEMORY = [
-	[["У входа горела лампа.", "У входа было совершенно темно."], ["Хорошо, у входа ещё есть свет.", "У входа света не было совсем."]],
-	[["На улице у подъезда стояла белая машина.", "На улице у подъезда стояла чёрная машина."], ["У белой машины мигнули фары.", "У чёрной машины мигнули фары."]],
-	[["У домофона было двое жильцов.", "У домофона никого не было."], ["Те двое у домофона стояли молча.", "У домофона ни души, даже спросить не у кого."]],
-	[["В подъезде открыто окно.", "Окно в подъезде закрыто."], ["Из открытого окна сильно дует.", "Стекло целое, окно заперто изнутри."]],
-	[["Возле входа лежал красный пакет.", "Возле входа лежал синий пакет."], ["Красный пакет шевельнулся от ветра.", "Синий пакет шевельнулся от ветра."]],
-	[["На двери подъезда висит объявление.", "На двери подъезда ничего не висит."], ["То объявление на двери треплет ветром.", "На двери пусто, даже объявления нет."]],
-	[["Лифт остался на первом этаже.", "Лифт остался наверху."], ["На первом его двери были открыты.", "Наверху его двери так и не закрылись."]],
-	[["Перед дверью снаружи лежал коврик.", "Перед дверью снаружи нет коврика."], ["Коврик у входа насквозь промок.", "Голый пол у входа был в лужах."]]
+const Dialogues = preload("res://scripts/dialogues_05.gd")
+const PLEAS = [
+	"«Помогите! Пожалуйста, откройте!»",
+	"«Не оставляйте меня здесь!»",
+	"«Прошу вас, впустите меня!»",
+	"«Откройте, пожалуйста! Мне страшно!»",
+	"«Помогите! Я не могу здесь остаться!»",
+	"«Пожалуйста, не уходите!»"
 ]
 const INCIDENTS = [
 	{"name":"Ссора на лестнице","image":31,"kind":"incident","intro":"Двое кричат на площадке. Один толкает другого. Они не стучат в твою дверь.","cue":"fight","duration":12.0},
@@ -78,6 +77,24 @@ var clue_tv := false
 var clue_call := false
 var clue_kitchen := false
 var clue_hall := false
+var clue_mirror := false
+var clue_window := false
+var fear := 0
+var story_variants: Dictionary = {}
+var loss_stage := 0
+var loss_due := -1.0
+var loss_voice := 0
+var loss_caption := ""
+var loss_count := 0
+var male_pleas: Array = []
+var female_pleas: Array = []
+var mirror_due := 7.0
+var mirror_left := 0.0
+var mirror_count := 0
+var window_due := 8.0
+var window_stage := 0
+var window_left := 0.0
+var window_count := 0
 var kitchen_secret := 0
 var kitchen_light_on := true
 var kitchen_light_due := 25.0
@@ -107,7 +124,7 @@ var ring_active := false
 var ring_checked := false
 var ring_count := 0
 var repeat_due := -1.0
-var asked := [false,false]
+var asked := [false,false,false,false]
 var event_elapsed := 0.0
 var last_kind := ""
 var ring_guarantee_index := 0
@@ -145,10 +162,11 @@ func _pick(pool: Array, amount: int, recent: Array) -> Array:
 	fresh.append_array(repeated)
 	return fresh.slice(0,amount)
 
-func reset(new_seed: int, recent: Array = []) -> void:
+func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {}) -> void:
 	seed_value = new_seed
 	rng.seed = new_seed
 	deck.clear()
+	story_variants={ }
 	var ordinary: Array = []
 	for v in VISITORS + EXTRA + ADDED + ORDINARY + MORE:
 		if v.kind=="human": ordinary.append(v)
@@ -158,13 +176,21 @@ func reset(new_seed: int, recent: Array = []) -> void:
 	for i in range(selected.size()):
 		var person: Dictionary=selected[i].duplicate()
 		person.kind=roles[i]
-		var theme: Array=MEMORY[rng.randi_range(0,MEMORY.size()-1)]
-		var remembered:=rng.randi_range(0,1)
-		var recalled:=remembered if person.kind=="human" else 1-remembered
-		person.q1+=" "+theme[0][remembered]
-		person.q2+=" "+theme[1][recalled]
-		person.memory_first=remembered
-		person.memory_second=recalled
+		var stories: Array=Dialogues.STORIES[person.image]
+		var choice:=rng.randi_range(0,stories.size()-1)
+		if previous_stories.has(person.name):
+			choice=(int(previous_stories[person.name])+1)%stories.size()
+		story_variants[person.name]=choice
+		var story:Array=stories[choice]
+		person.intro=story[0]
+		person.q1=person.name+". "+str(story[1])
+		person.q2=story[2] if person.kind=="human" else story[3]
+		person.q3=story[4]
+		person.q4=Dialogues.FRIGHTS[person.image][choice]
+		person.story_index=choice
+		person.memory_first=choice
+		person.memory_second=choice if person.kind=="human" else 1-choice
+		person.female=person.image in Dialogues.WOMEN
 		deck.append(person)
 	deck.append(EMPTY.duplicate())
 	deck.append(EMPTY_SECOND.duplicate())
@@ -184,6 +210,25 @@ func reset(new_seed: int, recent: Array = []) -> void:
 	clue_call=false
 	clue_kitchen=false
 	clue_hall=false
+	clue_mirror=false
+	clue_window=false
+	fear=0
+	loss_stage=0
+	loss_due=-1.0
+	loss_voice=0
+	loss_caption=""
+	loss_count=0
+	male_pleas=[0,1,2]
+	female_pleas=[3,4,5]
+	_shuffle(male_pleas)
+	_shuffle(female_pleas)
+	mirror_due=rng.randf_range(4.0,9.0)
+	mirror_left=0.0
+	mirror_count=0
+	window_due=rng.randf_range(3.0,8.0)
+	window_stage=0
+	window_left=0.0
+	window_count=0
 	kitchen_secret=rng.randi_range(0,2)
 	kitchen_light_on=true
 	kitchen_light_due=rng.randf_range(7.0,15.0)
@@ -217,7 +262,7 @@ func reset(new_seed: int, recent: Array = []) -> void:
 	ring_checked=false
 	ring_count=0
 	repeat_due=-1
-	asked=[false,false]
+	asked=[false,false,false,false]
 	event_elapsed=0
 	last_kind=""
 	opened=false
@@ -246,7 +291,7 @@ func next_visitor() -> void:
 	countdown=float(current.duration) if phase=="incident" else (14.0 if current.kind=="empty" else DEADLINE)
 	event_elapsed=0
 	ring_checked=false
-	asked=[false,false]
+	asked=[false,false,false,false]
 	incident_observed=false
 	repeat_due=rng.randf_range(2.5,6.0) if current.kind=="empty" and rng.randf()<0.30 else -1.0
 
@@ -323,7 +368,7 @@ func tv_read() -> String:
 	return tv_text
 
 func clue_count() -> int:
-	return int(clue_tv)+int(clue_call)+int(clue_kitchen)+int(clue_hall)
+	return int(clue_tv)+int(clue_call)+int(clue_kitchen)+int(clue_hall)+int(clue_mirror)+int(clue_window)
 
 func kitchen_switch() -> bool:
 	if phase not in ["waiting","visitor","incident"]: return kitchen_light_on
@@ -342,10 +387,63 @@ func kitchen_search(place:int) -> String:
 		1: return "В раковине немытые тарелки; над мусором кружат мухи."
 		_: return "За окном пустой двор. На стекле бесшумно стекает дождь."
 
-func advance(dt: float, looking: bool, in_kitchen: bool=false) -> Array[String]:
+func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: bool=false, mirror_watch: bool=false) -> Array[String]:
 	var events: Array[String]=[]
-	if phase not in ["waiting","visitor","incident"]: return events
+	if phase not in ["waiting","visitor","incident","panic_pending"]: return events
 	elapsed+=dt
+	if loss_stage>0:
+		loss_due-=dt
+		if loss_due<=0:
+			match loss_stage:
+				1:
+					events.append("plea_"+str(loss_voice))
+					loss_caption=PLEAS[loss_voice]
+					loss_stage=2
+					loss_due=rng.randf_range(3.2,4.8)
+				2:
+					events.append("cry_female" if loss_voice>=3 else "cry_male")
+					loss_caption="С площадки доносится крик. Затем всё стихает."
+					loss_stage=3
+					loss_due=2.5
+				3:
+					loss_stage=0
+					loss_due=-1.0
+	if phase=="panic_pending":
+		if loss_stage==0:
+			countdown-=dt
+			if countdown<=0:
+				phase="dead"
+				ending="panic"
+				events.append("panic")
+		return events
+	if mirror_left>0:
+		mirror_left=maxf(0.0,mirror_left-dt)
+		if mirror_left==0:
+			events.append("mirror_end")
+	elif mirror_watch:
+		mirror_due-=dt
+		if mirror_due<=0:
+			mirror_left=rng.randf_range(2.3,3.5)
+			mirror_due=rng.randf_range(30.0,60.0)
+			mirror_count+=1
+			clue_mirror=true
+			events.append("mirror_shadow")
+	if window_stage>0:
+		window_left-=dt
+		if window_left<=0:
+			window_stage=(window_stage+1)%4
+			window_left=2.0 if window_stage==2 else 2.4
+			if window_stage==2 and window_watch: clue_window=true
+			if window_stage==3 and window_watch: clue_window=true
+			events.append("window_"+str(window_stage))
+			if window_stage==0: window_due=rng.randf_range(42.0,80.0)
+	elif window_watch:
+		window_due-=dt
+		if window_due<=0:
+			window_stage=1
+			window_left=2.8
+			window_count+=1
+			events.append("window_1")
 	if ring_active:
 		ring_left-=dt
 		if ring_left<=0:
@@ -433,14 +531,17 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false) -> Array[String]:
 			countdown=rng.randf_range(9.0,15.0)
 			events.append("hall_end")
 		else:
-			decide(false)
+			decide(false,true)
 			events.append("timeout")
 	return events
 
 func ask(which: int) -> String:
-	if phase!="visitor" or which<0 or which>1: return ""
+	if phase!="visitor" or which<0 or which>3: return ""
 	asked[which]=true
-	return current.q1 if which==0 else current.q2
+	if which==0: return current.q1
+	if which==1: return current.q2
+	if which==2: return str(current.get("q3","В ответ — тишина."))
+	return str(current.get("q4","В ответ — тишина."))
 
 func answer_phone() -> String:
 	if phone_off_hook: return phone_last if not phone_last.is_empty() else "Трубка снята."
@@ -491,7 +592,19 @@ func hang_up() -> void:
 	phone_last_kind=""
 	phone_last="Трубка на рычаге."
 
-func decide(allow: bool) -> String:
+func _schedule_loss() -> void:
+	var female:bool=current.get("female",current.image in Dialogues.WOMEN)
+	var pool:Array=female_pleas if female else male_pleas
+	if pool.is_empty():
+		pool.append_array([3,4,5] if female else [0,1,2])
+		_shuffle(pool)
+	loss_voice=pool.pop_back()
+	loss_count+=1
+	loss_stage=1
+	loss_due=rng.randf_range(0.6,1.4)
+	loss_caption=""
+
+func decide(allow: bool, timed_out: bool=false) -> String:
 	if phase!="visitor": return ""
 	last_kind=current.kind
 	opened=allow
@@ -502,18 +615,33 @@ func decide(allow: bool) -> String:
 		phase="dead"
 		ending="death"
 		return "death"
-	if allow and last_kind=="human": rescued+=1
-	elif not allow and last_kind=="human": rejected+=1
+	if allow and last_kind=="human":
+		rescued+=1
+	elif not allow and last_kind=="human":
+		rejected+=1
+		fear=mini(100,fear+(26 if timed_out else 20))
+		_schedule_loss()
+	elif timed_out and last_kind in ["mimic","monster"]:
+		fear=mini(100,fear+7)
 	phase="waiting"
-	countdown=rng.randf_range(9.0,15.0)
-	return "empty" if last_kind=="empty" else ("saved" if allow else "closed")
+	countdown=rng.randf_range(10.0,15.0)
+	if fear>=100:
+		phase="panic_pending"
+		countdown=1.4
+		ring_active=false
+		tv_on=false
+		tv_fault_left=0.0
+		tv_due=-1.0
+	if last_kind=="empty": return "empty"
+	if not allow and last_kind=="human": return "human_rejected"
+	return "saved" if allow else "closed"
 
 func finish() -> void:
 	phase="finished"
 	ring_active=false
 	ring_due=-1
 	tv_on=false
-	if rescued>=4 and clue_count()==4: ending="truth"
+	if rescued>=4 and clue_count()>=4: ending="truth"
 	elif rescued>=4: ending="rescue"
 	elif rescued>0: ending="survive"
 	else: ending="alone"
