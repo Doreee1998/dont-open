@@ -33,7 +33,7 @@ const INCIDENTS = [
 ]
 const COUNT = 18
 const DEADLINE = 44.0
-const MAX_RINGS = 3
+const MAX_RINGS = 6
 const MORE = preload("res://scripts/people_04.gd").PEOPLE
 const EMPTY_SECOND = {"name":"Повторный пустой стук","image":3,"kind":"empty","intro":"Три глухих удара. На площадке ни души.","q1":"Никто не отвечает.","q2":"Из-за перил доносится тихий вздох.","hint":"Пустая лестничная площадка."}
 const KITCHEN_NOTES = [
@@ -59,14 +59,46 @@ const EMERGENCY = [
 	"ПРЕДУПРЕЖДЕНИЕ: не узнавайте человека только по голосу. Сравнивайте детали в двух ответах.",
 	"СВОДКА: держите дверь запертой, если ответы противоречат друг другу. Дождитесь рассвета."
 ]
+# Each incoming caller has a unique conversation; harder calls unlock with fear.
 const CALLS = [
-	{"kind":"dispatcher","text":"«Диспетчер. Они повторяют чужие слова, но не помнят прошлого. Не верьте голосу»."},
-	{"kind":"neighbor","text":"«Это соседка с четвёртого. Я видела, как кто-то пробежал вниз. Квартира 21 пока в безопасности»."},
-	{"kind":"whisper","text":"В трубке слышен тяжёлый вдох. Затем тихое шипение. Связь обрывается."},
-	{"kind":"echo","text":"В трубке повторяются твои собственные слова. Никто не отвечает на вопрос."},
-	{"kind":"wrong","text":"«Алло? Это квартира 45?» После долгой паузы незнакомец кладёт трубку."},
-	{"kind":"dispatcher","text":"«Служба оповещения. Если в двух ответах расходятся детали, дверь лучше не открывать»."}
+	{"name":"Диспетчер","kind":"dispatcher","min":0,"text":"«Диспетчер. Они повторяют чужие слова, но не помнят прошлого. Не верьте голосу».","q1":"«Городская служба. Мы получаем сообщения из соседних домов».","q2":"«Сравнивайте детали воспоминаний. Дождитесь рассвета». "},
+	{"name":"Соседка, кв. 21","kind":"neighbor","min":0,"text":"«Это Вера из двадцать первой. В подъезде кто-то ходит. Я заперлась».","q1":"«Вчера ты помог мне донести продукты. Помнишь?»","q2":"«Я слышала голос человека, которого давно здесь нет». "},
+	{"name":"Неизвестный","kind":"whisper","min":40,"text":"В трубке — неровное дыхание. Кто-то очень тихо шепчет: «Ты слышишь?»","q1":"«Я не помню. Зато помню тебя».","q2":"«Посмотри в зеркало. Только не оборачивайся»."},
+	{"name":"Эхо","kind":"echo","min":60,"text":"Из трубки доносится твой голос: «Алло? Алло?» Слова звучат чуть раньше, чем ты их произносишь.","q1":"«Кто это? Кто это?» — голос повторяет вопрос.","q2":"«Не клади трубку. Не клади…»"},
+	{"name":"Незнакомый номер","kind":"wrong","min":0,"text":"«Алло? Это квартира 45? Простите… Вы тоже слышите шум на лестнице?»","q1":"«Меня зовут Андрей. Я набирал брата, наверное, ошибся».","q2":"«Я слышу шаги этажом выше. Хотя живу на последнем этаже». "},
+	{"name":"Служба оповещения","kind":"dispatcher","min":0,"text":"«Служба оповещения. Иногда двойники полностью похожи на соседей».","q1":"«Соединение нестабильно. Город частично обесточен».","q2":"«Если человек помнит прошлое, попросите уточнить деталь». "},
+	{"name":"Жильцы снизу","kind":"neighbor","min":0,"text":"«Мы в квартире на первом этаже. В подъезде стало тихо, но мы никому не открываем».","q1":"«Я Наталья, здесь с братом».","q2":"«Видели силуэт у подвального окна. Не выходи». "},
+	{"name":"Старый знакомый","kind":"neighbor","min":0,"text":"«Привет. Ты не спишь? В нашем дворе всё погасло».","q1":"«Миша. Мы раньше вместе учились».","q2":"«Не знаю, как объяснить: на улице кто-то зовёт меня моим именем». "},
+	{"name":"Аварийная служба","kind":"dispatcher","min":40,"text":"«В подвале давление в трубах скачет. Не оставляйте воду включённой».","q1":"«Слесарь дежурной бригады. До дома добраться не можем».","q2":"«Если вода пошла сама, перекройте кран. Мы разберёмся утром». "},
+	{"name":"Голос из подъезда","kind":"whisper","min":40,"text":"«Ты ведь слышал, как стучали? Почему не ответил?»","q1":"В ответ — протяжный шорох, будто по стеклу.","q2":"«Мы ждём. Открой». "},
+	{"name":"Последний звонок","kind":"echo","min":60,"text":"«Я вижу свет в твоей квартире. Скоро он погаснет».","q1":"«Ты меня уже видел».","q2":"«Смотри на часы. Времени всё меньше». "},
+	{"name":"Чужой голос","kind":"whisper","min":80,"text":"«Не трогай воду. Она уже не вода». В трубке бульканье.","q1":"«Тебе не нужно знать, кто я».","q2":"«Зеркало запомнило твоё лицо». "},
+	{"name":"Снятая трубка","kind":"echo","min":80,"text":"Раздаётся скрип. Из трубки слышно то же тиканье, что в твоей гостиной.","q1":"«Я рядом».","q2":"«Тебе осталось совсем немного». "},
+	{"name":"Женщина во дворе","kind":"neighbor","min":60,"text":"«Я видела, как кто-то бежал во дворе. Потом фонари погасли».","q1":"«Я из дома напротив. Не подходила к подъезду».","q2":"«Пожалуйста, проверь окно. Я боюсь смотреть». "}
 ]
+const MIRROR_TEXTS = [
+	["СЛЫШИШЬ МЕНЯ?", "НЕ ОБОРАЧИВАЙСЯ", "Я ВИЖУ ТЕБЯ"],
+	["ТЫ СЛЕДУЮЩИЙ", "ТЫ ИХ НЕ ПУСТИЛ", "ОНО В КВАРТИРЕ"],
+	["Я УЖЕ ЗДЕСЬ", "ТЕБЕ НЕ СПРЯТАТЬСЯ", "ПОСМОТРИ НАЗАД"]
+]
+var fear_tier := 0
+var mirror_text := ""
+var mirror_total := 0.0
+var last_mirror_text := ""
+var bath_tap := 0 # 0 closed, 1 water, 2 red
+var bath_due := 999.0
+var bath_left := 0.0
+var kitchen_tap := false
+var tap_due := 999.0
+var tap_left := 0.0
+var anomaly_hint := ""
+var hint_left := 0.0
+var tv_shift_due := 999.0
+var active_caller := -1
+var phone_questions := [false,false]
+var phone_q := ["",""]
+var phone_history: Array[String] = []
+var dial_counts: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 var seed_value: int
 var deck: Array[Dictionary] = []
@@ -116,6 +148,8 @@ var dial_neighbor_count := 0
 var phase := "waiting"
 var countdown := FIRST_DELAY
 var elapsed := 0.0
+var wait_duration := FIRST_DELAY
+var wait_start_fraction := 0.0
 var ending := ""
 var current: Dictionary = {}
 var ring_due := -1.0
@@ -222,21 +256,21 @@ func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {})
 	female_pleas=[3,4,5]
 	_shuffle(male_pleas)
 	_shuffle(female_pleas)
-	mirror_due=rng.randf_range(4.0,9.0)
+	mirror_due=999.0
 	mirror_left=0.0
 	mirror_count=0
-	window_due=rng.randf_range(3.0,8.0)
+	window_due=999.0
 	window_stage=0
 	window_left=0.0
 	window_count=0
 	kitchen_secret=rng.randi_range(0,2)
 	kitchen_light_on=true
-	kitchen_light_due=rng.randf_range(7.0,15.0)
+	kitchen_light_due=999.0
 	kitchen_flicker=0.0
 	kitchen_cup_due=rng.randf_range(25.0,55.0)
 	ring_cooldown=0.0
 	peek_ring_done=false
-	call_order=[0,1,2,3,4,5]
+	call_order=range(CALLS.size())
 	var rest:Array=call_order.slice(1)
 	_shuffle(rest)
 	call_order=[0]+rest
@@ -247,12 +281,14 @@ func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {})
 	_shuffle(emergency_order)
 	emergency_pos=0
 	tv_fault_left=0.0
-	tv_fault_due=rng.randf_range(65.0,105.0)
+	tv_fault_due=999.0 if fear_tier==0 else _interval(35.0,65.0)
 	tv_fault_count=0
 	dial_help_count=0
 	dial_neighbor_count=0
 	phase="waiting"
 	countdown=FIRST_DELAY
+	wait_duration=FIRST_DELAY
+	wait_start_fraction=0.0
 	elapsed=0
 	ending=""
 	current={}
@@ -270,6 +306,25 @@ func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {})
 	phone_last=""
 	phone_last_kind=""
 	phone_dials=0
+	fear_tier=0
+	mirror_text=""
+	mirror_total=0
+	last_mirror_text=""
+	bath_tap=0
+	bath_due=999.0
+	bath_left=0
+	kitchen_tap=false
+	tap_due=999.0
+	tap_left=0
+	anomaly_hint=""
+	hint_left=0
+	tv_shift_due=999.0
+	tv_fault_due=999.0
+	active_caller=-1
+	phone_questions=[false,false]
+	phone_q=["",""]
+	phone_history.clear()
+	dial_counts.clear()
 	missed_calls=0
 	independent_ring_due=rng.randf_range(65.0,100.0)
 	tv_on=true
@@ -304,16 +359,77 @@ func inspect() -> void:
 		return
 	if phase!="visitor" or ring_checked: return
 	ring_checked=true
-	if not ring_active and not phone_off_hook and ring_due<0 and ring_cooldown<=0 and ring_count<MAX_RINGS and not peek_ring_done and index>=ring_guarantee_index and current.kind!="empty":
+	if not ring_active and not phone_off_hook and ring_due<0 and ring_cooldown<=0 and ring_count<_ring_limit() and (not peek_ring_done or fear_tier>=2) and index>=ring_guarantee_index and current.kind!="empty":
 		ring_due=rng.randf_range(1.5,3.8)
 
+func _ring_limit() -> int:
+	return 3+fear_tier
+
+func _interval(lo:float,hi:float) -> float:
+	return rng.randf_range(lo,hi)*[1.0,1.0,0.72,0.48][fear_tier]
+
+func _hint(value:String, duration:float=9.0) -> void:
+	anomaly_hint=value
+	hint_left=duration
+
+func _sync_fear() -> void:
+	var tier:=3 if fear>=80 else (2 if fear>=60 else (1 if fear>=40 else 0))
+	if tier==fear_tier: return
+	fear_tier=tier
+	if tier==0: return
+	mirror_due=minf(mirror_due,_interval(5,10))
+	bath_due=minf(bath_due,_interval(9,16))
+	tap_due=minf(tap_due,_interval(12,22))
+	window_due=minf(window_due,_interval(15,28))
+	kitchen_light_due=minf(kitchen_light_due,_interval(8,15))
+	tv_fault_due=minf(tv_fault_due,_interval(25,42))
+	tv_shift_due=minf(tv_shift_due,_interval(12,24))
+	if not tv_on: tv_due=minf(15.0,tv_due if tv_due>=0 else 15.0)
+	independent_ring_due=minf(independent_ring_due,_interval(32,65))
+	if tier==3 and bath_tap==1:
+		bath_tap=0
+		bath_due=1.0
+
 func _start_ring() -> bool:
-	if ring_active or phone_off_hook or ring_cooldown>0 or ring_count>=MAX_RINGS: return false
+	if ring_active or phone_off_hook or ring_cooldown>0 or ring_count>=_ring_limit(): return false
+	active_caller=-1
+	# At high fear favor an unlocked uncanny caller, but never repeat an incoming call.
+	for candidate in call_order:
+		if CALLS[candidate].min<=fear and (active_caller<0 or (ring_count>0 and fear_tier>0 and CALLS[candidate].min>CALLS[active_caller].min)):
+			active_caller=candidate
+	if active_caller<0: return false
+	call_order.erase(active_caller)
 	ring_active=true
-	ring_left=8.0
+	ring_left=10.0
 	ring_count+=1
-	ring_cooldown=115.0
+	ring_cooldown=[115.0,95.0,75.0,60.0][fear_tier]
 	return true
+
+func mirror_alpha() -> float:
+	return clampf(minf((mirror_total-mirror_left)/1.6,mirror_left/2.0),0,1)
+
+func wipe_mirror() -> String:
+	if mirror_left<=0: return "Стекло мутное, но на нём нет надписей."
+	clue_mirror=true
+	mirror_left=0
+	mirror_text=""
+	return "Ты стёр надпись. На стекле остаётся холодный влажный след."
+
+func toggle_bath_tap() -> String:
+	if bath_tap>0:
+		bath_tap=0
+		bath_left=0
+		bath_due=_interval(35,65) if fear_tier>0 else 999.0
+		return "Ты перекрыл кран. Трубы ещё дрожат."
+	bath_tap=2 if fear_tier>=3 else 1
+	bath_left=25.0
+	return "Из крана течёт тёмно-красная жидкость. Это похоже на кровь." if bath_tap==2 else "Из крана хлынула холодная вода."
+
+func close_kitchen_tap() -> String:
+	kitchen_tap=false
+	tap_left=0
+	tap_due=_interval(40,72)
+	return "Ты закрыл кран. Вода стихла."
 
 func _shift_channel() -> void:
 	var old := tv_channel
@@ -347,11 +463,11 @@ func tv_toggle() -> bool:
 	tv_fault_left=0.0
 	if tv_on:
 		tv_due=-1
-		tv_fault_due=rng.randf_range(65.0,105.0)
+		tv_fault_due=999.0 if fear_tier==0 else _interval(35.0,65.0)
 		_update_tv_text()
 	else:
 		# It is never guaranteed immediately: silence before a later unexpected return.
-		tv_due=rng.randf_range(28.0,58.0)
+		tv_due=_interval(28.0,58.0) if fear_tier>0 else -1.0
 	return tv_on
 
 func tv_next() -> String:
@@ -374,7 +490,7 @@ func kitchen_switch() -> bool:
 	if phase not in ["waiting","visitor","incident"]: return kitchen_light_on
 	kitchen_light_on=not kitchen_light_on
 	kitchen_flicker=0.0
-	kitchen_light_due=rng.randf_range(23.0,48.0)
+	kitchen_light_due=_interval(23.0,48.0) if fear_tier>0 else 999.0
 	return kitchen_light_on
 
 func kitchen_search(place:int) -> String:
@@ -391,6 +507,8 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 	var events: Array[String]=[]
 	if phase not in ["waiting","visitor","incident","panic_pending"]: return events
 	elapsed+=dt
+	_sync_fear()
+	hint_left=maxf(0.0,hint_left-dt)
 	if loss_stage>0:
 		loss_due-=dt
 		if loss_due<=0:
@@ -416,46 +534,84 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 				ending="panic"
 				events.append("panic")
 		return events
-	if mirror_left>0:
-		mirror_left=maxf(0.0,mirror_left-dt)
-		if mirror_left==0:
-			events.append("mirror_end")
-	elif mirror_watch:
-		mirror_due-=dt
-		if mirror_due<=0:
-			mirror_left=rng.randf_range(2.3,3.5)
-			mirror_due=rng.randf_range(30.0,60.0)
-			mirror_count+=1
-			clue_mirror=true
-			events.append("mirror_shadow")
-	if window_stage>0:
-		window_left-=dt
-		if window_left<=0:
-			window_stage=(window_stage+1)%4
-			window_left=2.0 if window_stage==2 else 2.4
-			if window_stage==2 and window_watch: clue_window=true
-			if window_stage==3 and window_watch: clue_window=true
-			events.append("window_"+str(window_stage))
-			if window_stage==0: window_due=rng.randf_range(42.0,80.0)
-	elif window_watch:
-		window_due-=dt
-		if window_due<=0:
-			window_stage=1
-			window_left=2.8
-			window_count+=1
-			events.append("window_1")
+	if fear_tier>0:
+		if mirror_left>0:
+			mirror_left=maxf(0.0,mirror_left-dt)
+			if mirror_watch: clue_mirror=true
+			if mirror_left==0:
+				mirror_text=""
+				events.append("mirror_end")
+		else:
+			mirror_due-=dt
+			if mirror_due<=0:
+				var phrases:Array=MIRROR_TEXTS[fear_tier-1].duplicate()
+				phrases.erase(last_mirror_text)
+				mirror_text=phrases[rng.randi_range(0,phrases.size()-1)]
+				last_mirror_text=mirror_text
+				mirror_total=23.0 if fear_tier==1 else 29.0
+				mirror_left=mirror_total
+				mirror_due=_interval(45,80)
+				mirror_count+=1
+				if mirror_watch: clue_mirror=true
+				_hint("ИЗ ВАННОЙ: ЦАРАПАЮЩИЙ ЗВУК",12)
+				events.append("mirror_shadow")
+		if bath_tap>0:
+			bath_left-=dt
+			if bath_left<=0:
+				bath_tap=0
+				events.append("bath_stop")
+		else:
+			bath_due-=dt
+			if bath_due<=0:
+				bath_tap=2 if fear_tier==3 else 1
+				bath_left=30.0
+				bath_due=_interval(45,75)
+				_hint("ИЗ ВАННОЙ: ШУМ ВОДЫ",15)
+				events.append("bath_blood" if bath_tap==2 else "bath_water")
+		if kitchen_tap:
+			tap_left-=dt
+			if tap_left<=0:
+				kitchen_tap=false
+				events.append("kitchen_tap_end")
+		else:
+			tap_due-=dt
+			if tap_due<=0:
+				kitchen_tap=true
+				tap_left=25.0
+				tap_due=_interval(50,90)
+				_hint("НА КУХНЕ ЗАШУМЕЛА ВОДА",12)
+				events.append("kitchen_tap")
+		if window_stage>0:
+			window_left-=dt
+			if window_watch and window_stage>=2: clue_window=true
+			if window_left<=0:
+				window_stage=(window_stage+1)%4
+				window_left=3.5 if window_stage==2 else 3.0
+				if window_watch and window_stage>=2: clue_window=true
+				events.append("window_"+str(window_stage))
+				if window_stage==0: window_due=_interval(52,88)
+		else:
+			window_due-=dt
+			if window_due<=0:
+				window_stage=1
+				window_left=5.0
+				window_count+=1
+				_hint("ВО ДВОРЕ МЕРЦАЮТ ФОНАРИ",10)
+				events.append("window_1")
 	if ring_active:
 		ring_left-=dt
 		if ring_left<=0:
 			ring_active=false
 			missed_calls+=1
+			phone_history.append(clock()+"  •  Пропущен звонок")
+			active_caller=-1
 			events.append("ring_end")
 	ring_cooldown=maxf(0.0,ring_cooldown-dt)
 	independent_ring_due-=dt
 	if independent_ring_due<=0:
-		if phase=="waiting" and not looking and _start_ring():
+		if (phase=="waiting" or (fear_tier>=2 and phase=="visitor" and not looking)) and not looking and _start_ring():
 			events.append("ring")
-			independent_ring_due=rng.randf_range(155.0,215.0)
+			independent_ring_due=_interval(155.0,215.0)
 		else: independent_ring_due=rng.randf_range(18.0,35.0)
 	if tv_on:
 		if tv_fault_left>0:
@@ -464,13 +620,19 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 				tv_fault_left=0
 				tv_on=false
 				tv_fault_count+=1
-				tv_due=rng.randf_range(30.0,65.0)
+				tv_due=_interval(30.0,65.0)
 				events.append("tv_fault_off")
 		else:
 			tv_fault_due-=dt
-			if tv_fault_due<=0:
+			if fear_tier>0 and tv_fault_due<=0:
 				tv_fault_left=1.8
 				events.append("tv_fault")
+			if fear_tier>0:
+				tv_shift_due-=dt
+				if tv_shift_due<=0:
+					_shift_channel()
+					tv_shift_due=_interval(38,65)
+					events.append("tv_shift")
 			tv_news_due-=dt
 			if tv_news_due<=0:
 				tv_news_due=rng.randf_range(24.0,40.0)
@@ -482,11 +644,11 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 		if tv_due<=0:
 			tv_due=-1
 			tv_on=true
-			tv_fault_due=rng.randf_range(70.0,115.0)
+			tv_fault_due=_interval(45.0,75.0)
 			tv_auto_count+=1
 			_shift_channel()
 			events.append("tv_auto")
-	if in_kitchen:
+	if fear_tier>0:
 		if kitchen_flicker>0:
 			kitchen_flicker=maxf(0.0,kitchen_flicker-dt)
 			if kitchen_flicker==0:
@@ -499,7 +661,7 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 				events.append("kitchen_flicker")
 	kitchen_cup_due-=dt
 	if kitchen_cup_due<=0:
-		if phase=="waiting" and countdown>4.0:
+		if fear_tier>0 and phase=="waiting" and countdown>4.0:
 			events.append("kitchen_cup")
 			kitchen_cup_due=rng.randf_range(45.0,95.0)
 		else: kitchen_cup_due=8.0
@@ -528,7 +690,9 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 			else: events.append("knock")
 		elif phase=="incident":
 			phase="waiting"
+			wait_start_fraction=0.85
 			countdown=rng.randf_range(9.0,15.0)
+			wait_duration=countdown
 			events.append("hall_end")
 		else:
 			decide(false,true)
@@ -543,54 +707,76 @@ func ask(which: int) -> String:
 	if which==2: return str(current.get("q3","В ответ — тишина."))
 	return str(current.get("q4","В ответ — тишина."))
 
+func _phone_record(name:String) -> void:
+	phone_history.append(clock()+"  •  "+name)
+	if phone_history.size()>24: phone_history.pop_front()
+
 func answer_phone() -> String:
 	if phone_off_hook: return phone_last if not phone_last.is_empty() else "Трубка снята."
 	phone_off_hook=true
-	if not ring_active:
+	phone_questions=[false,false]
+	phone_q=["",""]
+	if not ring_active or active_caller<0:
 		phone_last="В трубке длинный гудок. Можно набрать номер."
 		phone_last_kind="dialtone"
 		return phone_last
 	ring_active=false
 	ring_left=0
-	var caller: Dictionary=CALLS[call_order[clampi(ring_count-1,0,call_order.size()-1)]]
+	var caller:Dictionary=CALLS[active_caller]
 	phone_last_kind=caller.kind
 	phone_last=caller.text
+	phone_q=[caller.q1,caller.q2]
+	_phone_record(caller.name+" (входящий)")
+	active_caller=-1
 	if caller.kind=="dispatcher": clue_call=true
+	return phone_last
+
+func phone_query(which:int) -> String:
+	if not phone_off_hook or which<0 or which>1 or phone_q[which]=="": return "В трубке нет ответа. Набери номер."
+	phone_questions[which]=true
+	phone_last=phone_q[which]
 	return phone_last
 
 func dial(number: String) -> String:
 	if not phone_off_hook: return "Сначала сними трубку."
+	var key:="21" if number=="neighbor" else number
 	phone_dials+=1
-	if number=="02":
-		dial_help_count+=1
-		if dial_help_count==1:
-			phone_last="«Дежурный. Двойники не помнят знакомых деталей. Сравнивайте ответы»."
-			phone_last_kind="dispatcher"
-			clue_call=true
-		elif dial_help_count==2:
-			phone_last="«Перекрыты несколько кварталов. До утра оставайтесь дома»."
-			phone_last_kind="dispatcher"
-		else:
-			phone_last="Линия оповещения больше не отвечает."
-			phone_last_kind="busy"
+	phone_questions=[false,false]
+	phone_q=["",""]
+	var count:int=int(dial_counts.get(key,0))+1
+	dial_counts[key]=count
+	var person:Dictionary={}
+	match key:
+		"02":
+			dial_help_count+=1
+			if count<=2: person=CALLS[0 if count==1 else 5]
+		"21":
+			dial_neighbor_count+=1
+			if count==1: person=CALLS[1]
+			elif count==2 and fear_tier>=1: person=CALLS[2]
+		"47":
+			if count==1: person=CALLS[8]
+			elif count==2 and fear_tier>=2: person=CALLS[10]
+		"00":
+			if count==1 and fear_tier>=1: person=CALLS[9 if fear_tier<3 else 11]
+		_: pass
+	if not person.is_empty():
+		phone_last=person.text
+		phone_last_kind=person.kind
+		phone_q=[person.q1,person.q2]
+		if person.kind=="dispatcher": clue_call=true
 	else:
-		dial_neighbor_count+=1
-		match dial_neighbor_count:
-			1:
-				phone_last="«Не могу говорить. Они на лестнице. Не подходи к глазку слишком близко!» — щелчок."
-				phone_last_kind="neighbor"
-			2:
-				phone_last="Вместо соседки отвечает чужое дыхание."
-				phone_last_kind="whisper"
-			_:
-				phone_last="Короткие гудки. Линия занята."
-				phone_last_kind="busy"
+		phone_last="Короткие гудки. Линия не отвечает." if count%2==1 else "Долгое шипение. Никто не снял трубку."
+		phone_last_kind="busy"
+	_phone_record(key+" (исходящий)")
 	return phone_last
 
 func hang_up() -> void:
 	phone_off_hook=false
 	phone_last_kind=""
 	phone_last="Трубка на рычаге."
+	phone_q=["",""]
+	phone_questions=[false,false]
 
 func _schedule_loss() -> void:
 	var female:bool=current.get("female",current.image in Dialogues.WOMEN)
@@ -623,8 +809,10 @@ func decide(allow: bool, timed_out: bool=false) -> String:
 		_schedule_loss()
 	elif timed_out and last_kind in ["mimic","monster"]:
 		fear=mini(100,fear+7)
+	wait_start_fraction=0.85*clampf(event_elapsed/(14.0 if last_kind=="empty" else DEADLINE),0.0,1.0)
 	phase="waiting"
 	countdown=rng.randf_range(10.0,15.0)
+	wait_duration=countdown
 	if fear>=100:
 		phase="panic_pending"
 		countdown=1.4
@@ -646,10 +834,12 @@ func finish() -> void:
 	elif rescued>0: ending="survive"
 	else: ending="alone"
 
-func clock() -> String:
+func game_minutes() -> float:
 	var duration:=float(current.get("duration",DEADLINE)) if phase=="incident" else (14.0 if current.get("kind","")=="empty" else DEADLINE)
-	var fraction:=clampf(event_elapsed/duration,0.0,1.0) if phase in ["visitor","incident"] else 1.0
+	var fraction:=0.85*clampf(event_elapsed/duration,0.0,1.0) if phase in ["visitor","incident"] else lerpf(wait_start_fraction,1.0,1.0-clampf(countdown/maxf(wait_duration,0.01),0,1))
 	var ratio:=0.0 if index<0 else clampf((float(index)+fraction)/float(COUNT),0,1)
-	var m:=(23*60+int(ratio*420))%1440
-	if phase=="finished": m=360
+	return 1800.0 if phase=="finished" else 1380.0+ratio*420.0
+
+func clock() -> String:
+	var m:=int(game_minutes())%1440
 	return "%02d:%02d" % [m/60,m%60]

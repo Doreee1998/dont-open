@@ -23,6 +23,8 @@ func run() -> void:
 	g.night.tv_read()
 	check(g.night.clue_tv,"TV clue")
 	check(g.tv_body.visible and g.controls.body_power.visible and g.controls.body_channel.visible,"Physical TV controls")
+	g.night.fear=40
+	g.night._sync_fear()
 	g.controls.body_power.pressed.emit()
 	check(not g.night.tv_on,"TV off")
 	g.night.tv_due=0.1
@@ -52,20 +54,31 @@ func run() -> void:
 	check(g.room==4 and g.controls.bath_mirror.visible and g.current_scene_index==65,"Bathroom wide scene")
 	g.controls.bath_mirror.pressed.emit()
 	check(g.bath_focus==0 and g.current_scene_index==66,"Mirror closeup")
+	g.night.fear=60
+	g.night._sync_fear()
 	g.night.mirror_due=0.1
 	g._process(0.2)
-	check(g.current_scene_index==67 and g.night.clue_mirror,"Mirror shadow")
-	g._process(4.0)
-	check(g.current_scene_index==66,"Mirror clear")
+	check(g.current_scene_index==67 and g.night.clue_mirror and g.mirror_writing.visible,"Mirror shadow + writing")
+	g.controls.bath_action.pressed.emit()
+	check(g.current_scene_index==66 and g.night.mirror_left==0,"Mirror wipe")
+	g.night.fear=80
+	g.night._sync_fear()
+	g.night.bath_due=0.1
+	g._process(0.2)
+	g.inspect_bath(2)
+	check(g.current_scene_index==79 and g.night.bath_tap==2,"Blood faucet visual")
+	g.controls.bath_action.pressed.emit()
+	check(g.current_scene_index==80 and g.night.bath_tap==0,"Blood faucet shut off")
 	g.go(3)
 	g.night.kitchen_light_on=true
 	g.inspect_kitchen(2)
+	g.night.window_stage=0
 	g.night.window_due=0.1
 	g._process(0.2)
 	check(g.night.window_stage==1,"Window flicker")
-	g._process(3.0)
+	g._process(5.1)
 	check(g.current_scene_index==71 and g.night.clue_window,"Window chase frame")
-	g._process(2.1)
+	g._process(3.6)
 	check(g.current_scene_index==72,"Window running follow-through")
 	g.night.next_visitor()
 	g.night.phase="visitor"
@@ -86,8 +99,17 @@ func run() -> void:
 	g.go(2)
 	g.answer()
 	check(not g.night.ring_active and g.night.clue_call and g.night.phone_off_hook,"Answer ring")
-	g.dial_phone("02")
-	check(g.night.clue_call,"Dial emergency")
+	g.phone_query(0)
+	check(g.night.phone_questions[0],"Phone question")
+	g.show_keypad()
+	check(g.phone_panel.visible and g.current_scene_index==83,"Phone keypad")
+	g.add_digit("0")
+	g.add_digit("2")
+	g.call_number()
+	check(g.night.clue_call and not g.phone_panel.visible,"Dial emergency")
+	g.show_phone_log()
+	check(g.phone_panel.visible and g.phone_digits_label.text.contains("входящий"),"Phone history")
+	g.close_phone_panel()
 	g.answer()
 	check(not g.night.phone_off_hook,"Hang up")
 	g.go(0)
@@ -125,6 +147,7 @@ func run() -> void:
 	check(g.audio_players.fight.stream!=null and g.ambient.stream!=null,"New audio not loaded")
 	check(g.audio_players.attack.stream!=null and g.audio_players.creak.stream!=null and g.clock_audio.stream!=null,"Alpha 0.3 sound assets missing")
 	check(g.audio_players.cup.stream!=null and g.audio_players.electric.stream!=null and g.flies_audio.stream!=null,"Kitchen audio missing")
+	check(g.water_audio.stream!=null and g.audio_players.phone_anomaly.stream!=null and g.audio_players.bath_lure.stream!=null,"New water and phone effects missing")
 	check(g.audio_players.cry_male.stream!=null and g.audio_players.cry_female.stream!=null and g.audio_players.plea_0.stream!=null and g.drip_audio.stream!=null and g.audio_players.rustle.stream!=null,"Alpha 0.5 audio missing")
 	g.night.phase="visitor"
 	g.night.current=Model.VISITORS[0].duplicate()

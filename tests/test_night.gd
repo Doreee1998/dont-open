@@ -93,6 +93,8 @@ func _initialize() -> void:
 	check("timeout" in n.advance(Model.DEADLINE+1,false),"No timeout")
 	check(n.phase=="waiting","Timeout doesn't dismiss")
 	n.reset(1234)
+	n.fear=40
+	n._sync_fear()
 	var channel:=n.tv_channel
 	check(not n.tv_toggle(),"TV off")
 	n.tv_due=0.25
@@ -115,7 +117,7 @@ func _initialize() -> void:
 	n.countdown=30.0
 	n.independent_ring_due=0.1
 	n.advance(0.2,false)
-	n.advance(9.0,false)
+	n.advance(11.0,false)
 	check(n.missed_calls>=1,"Missed calls not recorded")
 	# Every news item is unique within the first news cycle.
 	n.reset(3333)
@@ -125,6 +127,8 @@ func _initialize() -> void:
 		headlines[n.tv_text]=true
 		if i<Model.NEWS.size()-1: n._update_tv_text()
 	# An autonomous failure starts and then shuts down the TV.
+	n.fear=40
+	n._sync_fear()
 	n.tv_fault_due=0.1
 	check("tv_fault" in n.advance(0.2,false),"TV hiss not scheduled")
 	check(n.tv_fault_left>0 and n.tv_on,"TV fault wrong state")
@@ -161,7 +165,7 @@ func _initialize() -> void:
 			if n.phase=="visitor" and n.event_elapsed>18.0:
 				n.decide(n.current.kind=="human")
 		check(n.phase=="finished","Timed simulation did not finish")
-		check(n.ring_count<=Model.MAX_RINGS,"Too many calls")
+		check(n.ring_count<=3,"Too many calls")
 		max_calls=maxi(max_calls,n.ring_count)
 		total_calls+=n.ring_count
 		total_seconds+=n.elapsed
@@ -210,14 +214,73 @@ func _initialize() -> void:
 	check(order.size()==3 and order[0].begins_with("plea_") and order[1].begins_with("cry_") and order[2]=="panic","Panic interrupts loss sequence")
 	check(n.phase=="dead" and n.ending=="panic","Panic ending")
 	n.reset(48)
+	for k in ["mirror_due","window_due","bath_due","tap_due","kitchen_light_due","tv_fault_due","tv_shift_due"]: n.set(k,0.1)
+	var none:=n.advance(0.2,false,true,true,true)
+	check(not none.has("mirror_shadow") and not none.has("window_1") and not none.has("bath_water") and not none.has("kitchen_tap") and not none.has("tv_fault") and not none.has("kitchen_flicker"),"Anomalies at fear zero")
+	n.reset(48)
+	n.fear=40
+	n._sync_fear()
 	n.mirror_due=0.1
-	check("mirror_shadow" in n.advance(0.2,false,false,false,true) and n.clue_mirror,"Mirror shadow missing")
-	check("mirror_end" in n.advance(4.0,false,false,false,true),"Mirror shadow never ended")
+	check("mirror_shadow" in n.advance(0.2,false,false,false,true) and n.clue_mirror and not n.mirror_text.is_empty(),"Mirror writing missing")
+	check(n.wipe_mirror().length()>0 and n.mirror_left==0,"Cannot wipe writing")
+	n.mirror_due=0.1
+	n.advance(0.2,false)
+	check(n.mirror_left>0 and n.hint_left>0,"Bathroom lure not independent of room")
+	n.mirror_left=0.1
+	check("mirror_end" in n.advance(0.2,false),"Mirror writing never ended")
+	n.bath_tap=0
+	n.bath_due=0.1
+	check("bath_water" in n.advance(0.2,false) and n.bath_tap==1,"Bathroom water at 40")
+	n.toggle_bath_tap()
+	check(n.bath_tap==0,"Can't stop bath water")
+	n.kitchen_tap=false
+	n.tap_due=0.1
+	check("kitchen_tap" in n.advance(0.2,false) and n.kitchen_tap,"Water at kitchen")
+	n.close_kitchen_tap()
+	check(not n.kitchen_tap,"Kitchen tap closing")
+	n.fear=60
+	n._sync_fear()
+	n.window_stage=0
 	n.window_due=0.1
 	check("window_1" in n.advance(0.2,false,true,true,false),"Lamp flicker missing")
-	check("window_2" in n.advance(3.0,false,true,true,false) and n.clue_window,"Window chase missing")
-	check("window_3" in n.advance(3.0,false,true,true,false),"Window chase follow-up missing")
-	check("window_0" in n.advance(3.0,false,true,true,false),"Window never clears")
+	check("window_2" in n.advance(5.1,false,true,true,false) and n.clue_window,"Window chase missing")
+	check("window_3" in n.advance(3.6,false,true,true,false),"Window chase follow-up missing")
+	check("window_0" in n.advance(3.1,false,true,true,false),"Window never clears")
+	n.tv_on=true
+	n.tv_fault_left=0
+	n.tv_fault_due=999
+	n.tv_shift_due=0.1
+	check("tv_shift" in n.advance(0.2,false),"TV channel anomaly")
+	n.fear=80
+	n._sync_fear()
+	n.bath_tap=0
+	n.bath_due=0.1
+	check("bath_blood" in n.advance(0.2,false) and n.bath_tap==2,"Red water at 80")
+	n.toggle_bath_tap()
+	check(n.bath_tap==0,"Can't stop red water")
+	n.toggle_bath_tap()
+	check(n.bath_tap==2,"High fear tap manually opened as red")
+	n.reset(99)
+	check(n.clock()=="23:00" and n.fear_tier==0 and n.mirror_text=="" and n.bath_tap==0,"Night state reset")
+	n.fear=80
+	n._sync_fear()
+	var callers:Dictionary={}
+	for i in range(6):
+		n.ring_cooldown=0
+		check(n._start_ring(),"High fear missed call")
+		var first:=n.answer_phone()
+		check(not callers.has(first),"Duplicate high fear incoming")
+		callers[first]=true
+		check(n.phone_query(0)!=first and n.phone_questions[0],"Phone follow-up missing")
+		check(n.phone_query(1)!=first and n.phone_questions[1],"Second phone follow-up missing")
+		n.hang_up()
+	check(not n._start_ring(),"Fear tier call limit")
+	n.answer_phone()
+	check(n.dial("47").contains("трубах") and n.phone_query(1).length()>10,"47 number")
+	check(n.dial("00").contains("воду"),"Secret number")
+	check(n.phone_history.size()==8,"Call history")
+	n.finish()
+	check(n.clock()=="06:00" and n.game_minutes()==1800.0,"Dawn clock")
 	print("Fear and anomalies: wrong decision, timeout, safe refusal, dialogue order, mirror and window, panic all tested")
 	print("TESTS: 3000 nights; distinct orders=",keys.size(),"; visitor pool=",all_people.size(),"; repeats from previous night=",total_repeats,"; encounters=",distributions,"; failures=",failures)
 	quit(1 if failures>0 else 0)

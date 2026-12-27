@@ -81,12 +81,12 @@ jobs:
       - name: Export signed debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug Android build/dont-open-alpha-0.5.apk
-          test -s build/dont-open-alpha-0.5.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/dont-open-alpha-0.5.apk
+          godot --headless --path . --export-debug Android build/dont-open-alpha-0.6.apk
+          test -s build/dont-open-alpha-0.6.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/dont-open-alpha-0.6.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: dont-open-alpha-0.5-apk
-          path: build/dont-open-alpha-0.5.apk
+          name: dont-open-alpha-0.6-apk
+          path: build/dont-open-alpha-0.6.apk
           if-no-files-found: error
           retention-days: 14

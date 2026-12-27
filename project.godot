@@ -2,8 +2,8 @@ config_version=5
 
 [application]
 config/name="DON'T OPEN"
-config/description="Психологический хоррор — Alpha 0.5"
-config/version="0.5.0"
+config/description="Психологический хоррор — Alpha 0.6"
+config/version="0.6.0"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
