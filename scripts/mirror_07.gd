@@ -13,23 +13,52 @@ const FONT = {
 	"Ы":[[0,0,0,1,.52,1,.7,.78,.50,.5,0,.5],[1,0,1,1]],"Ь":[[0,0,0,1,.74,1,1,.75,.74,.5,0,.5]],"Э":[[0,.14,.42,0,.84,.2,1,.53,.84,.85,.42,1,0,.83],[.28,.5,1,.5]],
 	"Ю":[[0,0,0,1],[0,.5,.42,.5],[.75,0,.43,.13,.4,.5,.49,.89,.75,1,1,.79,1,.21,.75,0]],"Я":[[1,1,1,0,.3,0,0,.22,.25,.5,1,.5],[.54,.5,0,1]],"?":[[.05,.18,.35,0,.8,.08,1,.31,.5,.55,.5,.71],[.5,.94,.5,1]]
 }
-var phrase := ""
-var ratio := 0.0
-func _draw() -> void:
-	if phrase.is_empty(): return
-	var w:=minf(42.0,730.0/(float(phrase.length())*1.27))
-	var h:=w*1.62
-	var x:=640.0-(w*1.27*phrase.length())/2.0
-	var cutoff:=ratio*phrase.length()
-	for i in range(phrase.length()):
-		var key:=phrase.substr(i,1)
-		var fade:=clampf(cutoff-float(i),0,1)
-		if FONT.has(key) and fade>0.0:
-			var y:=227.0+sin(i*2.12)*7
-			for raw in FONT[key]:
-				var pts:=PackedVector2Array()
-				for j in range(0,raw.size(),2):
-					pts.append(Vector2(x+float(raw[j])*w+sin(j*2.34+i)*2.1,y+float(raw[j+1])*h))
-				draw_polyline(pts,Color(0.73,0.70,0.61,0.36*fade),8.0,true)
-				draw_polyline(pts,Color(0.095,0.12,0.11,0.83*fade),4.7,true)
-		x+=w*1.27
+
+var phrase:=""
+var ratio:=0.0
+var wipe_texture:ImageTexture
+func rebuild(value:String)->void:
+	if value==phrase and wipe_texture!=null: return
+	phrase=value
+	var im:=Image.create(640,360,false,Image.FORMAT_RGBA8)
+	im.fill(Color(0,0,0,1))
+	if not value.is_empty():
+		var words:=value.split(" ")
+		var rows:PackedStringArray=[""]
+		for word in words:
+			if rows[-1].length()+word.length()>15 and not rows[-1].is_empty(): rows.append(word)
+			else: rows[-1]+=(" " if not rows[-1].is_empty() else "")+word
+		var total:=maxi(1,value.replace(" ","").length())
+		var at:=0
+		for row in range(rows.size()):
+			var line:String=rows[row]
+			var w:=minf(27,370.0/(float(line.length())*1.30))
+			var h:=w*1.40
+			var x:=320.0-(w*1.30*line.length())*.5
+			var y:=99.0+float(row)*(h+13)
+			for i in range(line.length()):
+				var key:=line.substr(i,1)
+				if FONT.has(key):
+					var progress:=float(at)/total
+					for raw in FONT[key]:
+						var last:=Vector2.ZERO
+						for j in range(0,raw.size(),2):
+							var point:=Vector2(x+float(raw[j])*w+sin(j*2.3+i)*1.1,y+float(raw[j+1])*h+sin(i*1.6)*2.7)
+							if j>0: stamp_line(im,last,point,progress,1.85+sin(i*2.17+j)*.45)
+							last=point
+					at+=1
+				x+=w*1.30
+	wipe_texture=ImageTexture.create_from_image(im)
+func stamp_line(im:Image,a:Vector2,b:Vector2,progress:float,radius:float)->void:
+	var steps:=maxi(1,int(a.distance_to(b)*2.6))
+	for n in range(steps+1):
+		var t:=float(n)/steps
+		var c:=a.lerp(b,t)
+		c+=Vector2(sin(n*2.4)*.36,cos(n*1.7)*.33)
+		for y in range(int(c.y)-4,int(c.y)+5):
+			for x in range(int(c.x)-4,int(c.x)+5):
+				if x<0 or x>=640 or y<0 or y>=360: continue
+				var d:=Vector2(x,y).distance_to(c)
+				var v:=1.0-smoothstep(radius*.58,radius+1.15,d)
+				if v>im.get_pixel(x,y).g:
+					im.set_pixel(x,y,Color(progress,v,0,1))

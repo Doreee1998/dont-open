@@ -18,7 +18,9 @@ uniform int water_view=0;
 uniform bool kitchen_flow=false;
 uniform bool phone_ring=false;
 uniform float mirror_steam=0.0;
-uniform bool balcony_view=false;
+uniform sampler2D wipe_mask : filter_linear;
+uniform float wipe_progress=0.0;
+uniform float wipe_alpha=0.0;
 uniform float reduced_effects=0.0;
 float hand(vec2 p,float a,float l,float width){
 	vec2 d=vec2(sin(a),-cos(a));
@@ -39,28 +41,6 @@ void fragment(){
 		u.x+=m*sin(time_value*48.0)*0.0017;
 	}
 	vec3 c=texture(atlas_tex,(cell+u)/grid_size).rgb;
-	if(balcony_view){
-		// The apartment block opposite is without power. Leave the streetlamp lit.
-		float building=box_mask(u,vec2(0.006,0.02),vec2(0.39,0.54))+box_mask(u,vec2(0.74,0.40),vec2(0.998,0.68));
-		float lit=smoothstep(0.23,0.52,max(c.r,max(c.g,c.b)));
-		c=mix(c,c*0.30,clamp(building*lit,0.0,1.0));
-	}
-	if(living_room){
-		// Keep the photographed rim and numerals. Replace only the obsolete hands.
-		vec2 p=(u-vec2(0.7235,0.1895))/vec2(0.039,0.073);
-		float r=length(p);
-		float cover=1.0-smoothstep(0.65,0.76,r);
-		vec3 dial=vec3(0.45,0.35,0.23)*(1.0-0.07*r+0.035*sin(p.x*8.0+p.y*4.0));
-		dial+=(rnd(floor(u*vec2(1240.0,720.0)))-0.5)*0.025;
-		c=mix(c,dial,cover);
-		float ma=fract(game_minutes/60.0)*6.283185;
-		float ha=fract(game_minutes/720.0)*6.283185;
-		float sa=fract(game_minutes)*6.283185;
-		float hands=max(hand(p,ha,0.48,0.030),hand(p,ma,0.69,0.019));
-		c=mix(c,vec3(0.075,0.05,0.031),hands);
-		c=mix(c,vec3(0.23,0.07,0.045),hand(p,sa,0.70,0.010)*0.85);
-		c=mix(c,vec3(0.07,0.046,0.027),1.0-smoothstep(0.055,0.075,r));
-	}
 	float rainmask=0.0;
 	if(rain_view==1) rainmask=box_mask(u,vec2(0.002,0.045),vec2(0.084,0.57));
 	if(rain_view==2) rainmask=max(box_mask(u,vec2(0.47,0.14),vec2(0.58,0.45)),box_mask(u,vec2(0.61,0.14),vec2(0.67,0.45)));
@@ -73,13 +53,26 @@ void fragment(){
 		c+=vec3(0.18,0.205,0.22)*rainmask*thin*trail*step(0.57,lane)*(0.63+0.65*fear_level);
 	}
 	if(mirror_steam>0.0){
-		float m=box_mask(u,vec2(0.195,0.026),vec2(0.883,0.855));
-		float edge_fade=smoothstep(0.195,0.26,u.x)*(1.0-smoothstep(0.82,0.883,u.x))*smoothstep(0.026,0.12,u.y)*(1.0-smoothstep(0.78,0.855,u.y));
-		float cloud=0.52+0.16*sin(u.x*23.0+sin(u.y*19.0))+0.09*sin(u.y*38.0+u.x*13.0);
-		float beads=rnd(floor(u*vec2(310.0,200.0)));
-		float bead=step(0.986,beads)*sin(fract(u.y*200.0)*3.14);
-		c=mix(c,vec3(0.59,0.57,0.51)*(0.85+0.09*beads),m*edge_fade*cloud*mirror_steam);
-		c+=bead*edge_fade*0.07;
+		float edge_fade=smoothstep(0.19,0.23,u.x)*(1.0-smoothstep(.84,.88,u.x))*smoothstep(.02,.08,u.y)*(1.0-smoothstep(.80,.87,u.y));
+		float fog=.60+.085*sin(u.x*24.0+sin(u.y*17.0))+.05*sin(u.y*41.0+u.x*13.0);
+		vec2 grid=u*vec2(142.0,86.0);
+		vec2 k=floor(grid);
+		float seed=rnd(k);
+		vec2 d=fract(grid)-vec2(.32+.35*rnd(k+vec2(7.1,1.0)),.20+.48*rnd(k+vec2(1.0,9.2)));
+		d.y*=.70;
+		float bead=(1.0-smoothstep(.075,.155,length(d)))*step(.77,seed);
+		float dropline=(1.0-smoothstep(.025,.066,abs(d.x)))*smoothstep(.03,.10,d.y)*(1.0-smoothstep(.2,.42,d.y))*step(.94,seed);
+		vec4 wipe=texture(wipe_mask,u);
+		float reveal=smoothstep(wipe.r-.018,wipe.r+.065,wipe_progress)*wipe.g*wipe_alpha;
+		// Reveal the photograph beneath condensation rather than painting letters on top.
+		vec3 reflection=c;
+		float density=clamp(fog*(1.0-reveal*.94),0.0,1.0)*edge_fade*mirror_steam;
+		vec3 steamed=mix(reflection,vec3(.58,.55,.46),density);
+		float rim=smoothstep(.04,.22,wipe.g)*(1.0-smoothstep(.24,.70,wipe.g))*wipe_alpha*smoothstep(wipe.r-.018,wipe.r+.065,wipe_progress);
+		steamed+=vec3(.09,.085,.065)*rim*edge_fade;
+		steamed=mix(steamed,reflection*.81+vec3(.14,.12,.09),bead*.72*edge_fade*(1.0-reveal));
+		steamed+=dropline*edge_fade*(1.0-reveal)*.075;
+		c=steamed;
 	}
 	if(water_view==79){
 		// Opaque dark red liquid, irregular wet glints, rippling pool at the drain.

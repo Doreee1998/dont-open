@@ -10,6 +10,19 @@ const Story=preload("res://scripts/story_08.gd")
 const Preferences=preload("res://scripts/preferences_08.gd")
 const Locale=preload("res://scripts/locale_08.gd")
 const Intro=preload("res://scenes/studio_intro.tscn")
+const CaseBoard=preload("res://scripts/investigation_09.gd")
+const ClockFace=preload("res://scripts/clock_09.gd")
+const ThreadArt=preload("res://scripts/board_threads_09.gd")
+const CORK=preload("res://assets/board_09.webp")
+var case_board:=CaseBoard.new()
+var board_mode:=0
+var board_page:=0
+var board_selected:Array[String]=[]
+var board_notice:=""
+var board_prop:TextureRect
+var wall_clock:Control
+var board_return:="playing"
+
 var prefs:=Preferences.new()
 var music_player:AudioStreamPlayer
 var speech_player:AudioStreamPlayer
@@ -89,8 +102,6 @@ const YardArt=preload("res://scripts/yard_07.gd")
 const MirrorArt=preload("res://scripts/mirror_07.gd")
 var mirror_writing: Control
 var yard_art: Control
-var balcony_outside:=false
-var swing_due:=17.0
 var broadcast_time:=0.0
 var broadcast_page:=0
 var broadcast_lines:Array[String]=[]
@@ -136,6 +147,7 @@ var sfx_enabled := true
 
 func _ready() -> void:
 	prefs.load_all()
+	case_board.load_all()
 	Locale.install()
 	setup_buses()
 	visitors_a=load("res://assets/visitors_a.webp") if ResourceLoader.exists("res://assets/visitors_a.webp") else ATLAS
@@ -193,6 +205,24 @@ func _ready() -> void:
 	mirror_writing.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(mirror_writing)
 	mirror_writing.hide()
+	mirror_writing.rebuild("")
+	room_mat.set_shader_parameter("wipe_mask",mirror_writing.wipe_texture)
+	board_prop=TextureRect.new()
+	board_prop.texture=CORK
+	board_prop.position=Vector2(840,211)
+	board_prop.size=Vector2(164,100)
+	board_prop.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	board_prop.stretch_mode=TextureRect.STRETCH_SCALE
+	board_prop.modulate=Color(.81,.76,.65,1)
+	board_prop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(board_prop)
+	board_prop.hide()
+	wall_clock=ClockFace.new()
+	wall_clock.position=Vector2(865,75)
+	wall_clock.size=Vector2(120,122)
+	wall_clock.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(wall_clock)
+	wall_clock.hide()
 	shade = rect_color(self,Rect2(0,0,W,H),Color(0,0,0,0.05))
 	dark_flash = rect_color(self,Rect2(0,0,W,H),Color(0,0,0,0))
 	hud = Control.new()
@@ -312,14 +342,16 @@ func make_hud() -> void:
 	action_panel.size=Vector2(1248,63)
 	action_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hud.add_child(action_panel)
-	controls.inspect=button(action_panel,Rect2(376,0,496,62),tr("action.look"),look)
+	controls.inspect=button(action_panel,Rect2(112,0,540,62),tr("action.look"),look)
+	controls.panel=button(action_panel,Rect2(675,0,450,62),"ЩИТОК И ДОКУМЕНТЫ",inspect_panel)
 	controls.tv=button(action_panel,Rect2(0,0,310,62),"СМОТРЕТЬ ТЕЛЕВИЗОР",watch_tv)
 	controls.tv_power=button(action_panel,Rect2(319,0,298,62),"ВЫКЛЮЧИТЬ",toggle_tv)
 	controls.tv_channel=button(action_panel,Rect2(626,0,304,62),"СМЕНИТЬ КАНАЛ",next_channel)
-	controls.balcony=button(action_panel,Rect2(939,0,309,62),"БАЛКОН",open_balcony)
-	controls.balcony_door=button(action_panel,Rect2(0,0,400,62),"ОТКРЫТЬ ДВЕРЬ",toggle_balcony_door)
-	controls.balcony_step=button(action_panel,Rect2(412,0,409,62),"ВЫЙТИ НА БАЛКОН",step_balcony)
-	controls.balcony_back=button(action_panel,Rect2(833,0,415,62),"В ГОСТИНУЮ",func(): go(1))
+	controls.board=button(action_panel,Rect2(939,0,309,62),"ДОСКА УЛИК",show_board)
+	controls.board_spot=button(hud,Rect2(838,209,167,103),"",show_board)
+	controls.clock_spot=button(hud,Rect2(864,77,122,121),"",show_clock)
+	for b in [controls.board_spot,controls.clock_spot]:
+		for kind in ["normal","hover","pressed","focus","disabled"]: b.add_theme_stylebox_override(kind,style(Color(0,0,0,0),Color(0,0,0,0)))
 	controls.phone=button(action_panel,Rect2(0,0,270,62),"СНЯТЬ ТРУБКУ",answer)
 	controls.phone_q1=button(action_panel,Rect2(279,0,192,62),"КТО ЭТО?",func(): phone_query(0))
 	controls.phone_q2=button(action_panel,Rect2(480,0,248,62),"ЧТО СЛУЧИЛОСЬ?",func(): phone_query(1))
@@ -420,7 +452,7 @@ OPEN",73,INK)
 	button(overlay,Rect2(363,465,290,58),tr("menu.rules"),show_rules).add_theme_font_size_override("font_size",17)
 	button(overlay,Rect2(57,531,290,58),tr("menu.endings"),show_endings).add_theme_font_size_override("font_size",17)
 	button(overlay,Rect2(363,531,290,58),tr("menu.about"),show_about)
-	label(overlay,Rect2(57,614,596,60),"Alpha 0.8   •   Наушники рекомендуются
+	label(overlay,Rect2(57,614,596,60),"Alpha 0.9   •   Наушники рекомендуются
 Содержит тревожные сцены и резкие звуки.",16,MUTED)
 
 func summary_screen(title:String, from_menu:bool=true) -> void:
@@ -452,7 +484,7 @@ func show_about() -> void:
 Никогда не полагайся лишь на лицо за дверью.
 
 История, персонажи и стилизованные телепередачи вымышлены.
-Alpha 0.8 • Работает офлайн.",26,INK)
+Alpha 0.9 • Работает офлайн.",26,INK)
 
 func show_endings() -> void:
 	state="menu_panel"
@@ -590,8 +622,9 @@ func show_journal() -> void:
 	)
 
 func save_checkpoint() -> void:
+	sync_case()
 	if state not in ["playing","paused"] or night.phase not in ["waiting","visitor","incident"]: return
-	prefs.write_checkpoint({"night":night.snapshot(),"room":room,"looking":looking,"kitchen_focus":kitchen_focus,"bath_focus":bath_focus,"balcony_outside":balcony_outside,"tv_focus":tv_focus})
+	prefs.write_checkpoint({"night":night.snapshot(),"room":room,"looking":looking,"kitchen_focus":kitchen_focus,"bath_focus":bath_focus,"tv_focus":tv_focus})
 
 func continue_game() -> void:
 	var data:=prefs.read_checkpoint()
@@ -603,12 +636,12 @@ func continue_game() -> void:
 	stop_audio()
 	music_target=-60.0
 	state="playing"
-	room=int(data.get("room",1))
-	looking=bool(data.get("looking",false))
+	room=clampi(int(data.get("room",1)),0,4)
+	if int(data.get("room",1))==5: room=1
+	looking=bool(data.get("looking",false)) and room==0
 	kitchen_focus=int(data.get("kitchen_focus",-1))
 	bath_focus=int(data.get("bath_focus",-1))
 	tv_focus=bool(data.get("tv_focus",false))
-	balcony_outside=bool(data.get("balcony_outside",false))
 	close_phone_panel()
 	hud.show()
 	result_recorded=false
@@ -628,7 +661,6 @@ func continue_game() -> void:
 			2: cell=phone_scene()
 			3: cell=61 if kitchen_focus<0 else [63,77 if night.kitchen_tap else 62,window_cell()][kitchen_focus]
 			4: cell=bath_scene()
-			5: cell=85
 		set_scene(cell,false)
 		set_message("Ночь продолжается. "+night.clock())
 	if not muted:
@@ -637,6 +669,7 @@ func continue_game() -> void:
 	refresh()
 
 func start() -> void:
+	sync_case()
 	prefs.clear_checkpoint()
 	result_recorded=false
 	decision_lock=0.0
@@ -670,9 +703,6 @@ func start() -> void:
 	tv_focus=false
 	kitchen_focus=-1
 	bath_focus=-1
-	balcony_outside=false
-	swing_due=8.0
-	yard_art.door_amount=0.0
 	rustle_due=10.0
 	panic_timer=0.0
 	room_fade=0.0
@@ -694,7 +724,7 @@ func start() -> void:
 	save_checkpoint()
 
 func set_message(value:String,speaker:String="") -> void:
-	if event_context and subtitle_hold>0.0 and speaker.is_empty(): return
+	if event_context and subtitle_hold>0.0 and (speaker.is_empty() or speech_player.playing): return
 	if speaker.is_empty() and is_instance_valid(speech_player): speech_player.stop()
 	message.text=value
 	sub_speaker.text=speaker
@@ -717,10 +747,6 @@ func set_scene(cell_index: int, optical: bool) -> void:
 	if cell_index==1:
 		grid_size=2
 		i=0
-		tex=broadcast_atlas
-	elif cell_index==85:
-		grid_size=2
-		i=3
 		tex=broadcast_atlas
 	elif cell_index>=81:
 		grid_size=2
@@ -794,14 +820,16 @@ func set_scene(cell_index: int, optical: bool) -> void:
 		room_mat.set_shader_parameter("rain_view",1 if cell_index==1 else (2 if cell_index==61 else (3 if cell_index in [69,70,71,72] else 0)))
 		room_mat.set_shader_parameter("water_view",cell_index if cell_index in [77,78,79] else 0)
 		room_mat.set_shader_parameter("mirror_steam",1.0 if cell_index in [66,67] else 0.0)
-		room_mat.set_shader_parameter("balcony_view",cell_index==85)
+		if cell_index not in [66,67]: room_mat.set_shader_parameter("wipe_alpha",0.0)
 		room_mat.set_shader_parameter("kitchen_flow",cell_index==61 and night.kitchen_tap)
 		room_mat.set_shader_parameter("phone_ring",cell_index==81 and night.ring_active)
 		mirror_writing.visible=state=="playing" and room==4 and bath_focus==0 and night.mirror_left>0
 		if cell_index in [61,62,63,64,77]:
 			apply_kitchen_light()
-	yard_art.visible=state=="playing" and (cell_index==85 or cell_index in [69,70,71,72])
-	yard_art.mode=2 if cell_index==85 else (1 if cell_index in [69,70,71,72] else 0)
+	yard_art.visible=state=="playing" and cell_index in [69,70,71,72]
+	yard_art.mode=1 if cell_index in [69,70,71,72] else 0
+	wall_clock.visible=state=="playing" and cell_index==1
+	board_prop.visible=wall_clock.visible
 	update_crt()
 
 func update_archive() -> void:
@@ -811,7 +839,7 @@ func update_archive() -> void:
 	archive_channel=candidate
 	archive_video.stop()
 	tv_mat.set_shader_parameter("archive_active",false)
-	var names:Dictionary={1:"culture",4:"cartoon",5:"documentary"}
+	var names:Dictionary={1:"culture",4:"documentary"}
 	if not names.has(candidate): return
 	var path:String="res://assets/archives/"+names[candidate]+".ogv"
 	if not ResourceLoader.exists(path): return
@@ -837,12 +865,11 @@ func update_crt() -> void:
 			1: tv_caption.text="АРХИВ  •  1978"
 			2: tv_caption.text=""
 			3: tv_caption.text="ЭКСТРЕННОЕ СООБЩЕНИЕ"
-			4: tv_caption.text="МУЛЬТФИЛЬМ • ФОНАРИК"
-			5: tv_caption.text="АРХИВ • 1978"
-			6: tv_caption.text="ПРОГНОЗ ПОГОДЫ"
+			4: tv_caption.text="АРХИВ • 1978"
+			5: tv_caption.text="ПРОГНОЗ ПОГОДЫ"
 
 func go(next_room:int) -> void:
-	if state!="playing" or night.phase=="panic_pending": return
+	if state!="playing" or night.phase=="panic_pending" or next_room<0 or next_room>4: return
 	var changed:=next_room!=room or looking or tv_focus or kitchen_focus>=0 or bath_focus>=0
 	room=next_room
 	if changed:
@@ -853,7 +880,6 @@ func go(next_room:int) -> void:
 	tv_focus=false
 	kitchen_focus=-1
 	bath_focus=-1
-	balcony_outside=false
 	flicker_left=0
 	approach_left=0
 	set_scene(65 if room==4 else (61 if room==3 else (phone_scene() if room==2 else room)),false)
@@ -873,31 +899,6 @@ func go(next_room:int) -> void:
 	sync_audio()
 	refresh()
 
-func open_balcony() -> void:
-	if state!="playing" or room!=1 or night.phase=="panic_pending": return
-	room=5
-	tv_focus=false
-	balcony_outside=false
-	set_scene(85,false)
-	set_message("Старая застеклённая дверь ведёт на балкон. "+night.yard_caption())
-	sync_audio()
-	refresh()
-
-func toggle_balcony_door() -> void:
-	if room!=5 or balcony_outside or night.phase=="panic_pending": return
-	set_message(night.toggle_balcony())
-	play_effect("balcony_door")
-	refresh()
-
-func step_balcony() -> void:
-	if room!=5 or night.phase=="panic_pending" or (not balcony_outside and not night.balcony_open): return
-	balcony_outside=not balcony_outside
-	if balcony_outside:
-		play_effect("swing")
-		if not night.yard_event.is_empty(): night.clue_balcony=true
-	set_message(night.yard_caption() if balcony_outside else "Ты вернулся к двери. В комнате прохладно.")
-	sync_audio()
-	refresh()
 
 func window_cell() -> int:
 	if night.window_stage==0: return 69
@@ -1188,6 +1189,7 @@ func begin_panic() -> void:
 	if not attack_vfx or prefs.values.reduced: show_end()
 
 func show_end() -> void:
+	sync_case()
 	prefs.clear_checkpoint()
 	if not result_recorded:
 		prefs.unlock(night.ending)
@@ -1280,7 +1282,7 @@ func show_results() -> void:
 		"alone":
 			heading="РАССВЕТ • ОДИНОЧЕСТВО"
 			detail="Ты остался один. Никто из посетителей не получил помощи."
-	label(overlay,Rect2(75,45,1130,36),"DON'T OPEN  /  ALPHA 0.8",19,MUTED,true)
+	label(overlay,Rect2(75,45,1130,36),"DON'T OPEN  /  ALPHA 0.9",19,MUTED,true)
 	label(overlay,Rect2(65,88,1150,85),heading,44,Color("#cc8d85") if night.ending in ["death","panic"] else GOLD,true)
 	label(overlay,Rect2(144,176,992,96),detail,26,INK,true)
 	label(overlay,Rect2(90,272,1100,50),"Спасено: %d / 7  •  Потеряно: %d  •  Улики: %d / 7" % [night.rescued,night.rejected,night.clue_count()],25,MUTED,true)
@@ -1294,7 +1296,7 @@ func show_results() -> void:
 
 func refresh() -> void:
 	if state!="playing": return
-	room_label.text=("ГЛАЗОК" if looking else ["ПРИХОЖАЯ","ГОСТИНАЯ","СПАЛЬНЯ","КУХНЯ","ВАННАЯ","БАЛКОН"][room])
+	room_label.text=("ГЛАЗОК" if looking else ["ПРИХОЖАЯ","ГОСТИНАЯ","СПАЛЬНЯ","КУХНЯ","ВАННАЯ"][room])
 	progress_label.text="Спасено: %d    Улики: %d/7" % [night.rescued,night.clue_count()]
 	fear_label.text="СТРАХ %d%%"%night.fear
 	if fear_seen!=night.fear_revision:
@@ -1336,23 +1338,28 @@ func refresh() -> void:
 	controls.kitchen_tap.visible=room==3 and night.kitchen_tap
 	controls.kitchen_tap.disabled=night.phase=="panic_pending"
 	controls.inspect.visible=room==0 and not looking
+	controls.panel.visible=room==0 and not looking
+	controls.panel.text="ПАПКА У ЩИТКА • НОВОЕ" if night.clue_panel and night.index>=5 and not night.case_cards.has("history_"+str(night.history_document)) else "ЩИТОК И ДОКУМЕНТЫ"
 	for key in ["kitchen_light","kitchen_cup","kitchen_sink","kitchen_window"]: controls[key].visible=room==3
 	controls.kitchen_light.text="ВЫКЛЮЧИТЬ СВЕТ" if night.kitchen_light_on else "ВКЛЮЧИТЬ СВЕТ"
 	controls.kitchen_cup.text="НАЗАД" if kitchen_focus==0 else "КРУЖКА"
 	controls.kitchen_sink.text="НАЗАД" if kitchen_focus==1 else "РАКОВИНА"
 	controls.kitchen_window.text="НАЗАД" if kitchen_focus==2 else "ОКНО"
-	for key in ["tv","tv_power","tv_channel","balcony"]: controls[key].visible=room==1 and not tv_focus
-	controls.balcony.text="БАЛКОН • ОТКРЫТ" if night.balcony_open else "БАЛКОН"
-	for key in ["balcony_door","balcony_step","balcony_back"]: controls[key].visible=room==5
-	controls.balcony_door.text="ЗАКРЫТЬ ДВЕРЬ" if night.balcony_open else "ОТКРЫТЬ ДВЕРЬ"
-	controls.balcony_door.disabled=balcony_outside
-	controls.balcony_step.text="ВЕРНУТЬСЯ В КОМНАТУ" if balcony_outside else "ВЫЙТИ НА БАЛКОН"
-	controls.balcony_step.disabled=not night.balcony_open and not balcony_outside
+	for key in ["tv","tv_power","tv_channel","board","board_spot","clock_spot"]: controls[key].visible=room==1 and not tv_focus
+	wall_clock.visible=room==1 and not tv_focus
+	board_prop.visible=wall_clock.visible
+	wall_clock.minutes=night.game_minutes()
+	wall_clock.face_light=.86 if night.tv_on else .70
+	wall_clock.queue_redraw()
+	sync_case()
 	tv_body.visible=room==1 and tv_focus
 	controls.body_channel.disabled=not night.tv_on or night.tv_fault_left>0 or tune_left>0
 	controls.body_power_label.text="ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ"
-	message_panel.position.y=545 if tv_focus else 473
-	message.add_theme_font_size_override("font_size",mini(int(prefs.values.text_size),19) if message.text.length()>205 else (mini(int(prefs.values.text_size),22) if tv_focus else int(prefs.values.text_size)))
+	var tall:=message.text.length()>170 or int(prefs.values.text_size)>24
+	message_panel.size.y=141 if tall else 104
+	message_panel.position.y=(649 if tv_focus else 577)-message_panel.size.y
+	message.size.y=message_panel.size.y-message.position.y-7
+	message.add_theme_font_size_override("font_size",mini(int(prefs.values.text_size),22) if message.text.length()>205 else (mini(int(prefs.values.text_size),24) if tv_focus else int(prefs.values.text_size)))
 	controls.tv.text="НАЗАД ОТ ТЕЛЕВИЗОРА" if tv_focus else "СМОТРЕТЬ ТЕЛЕВИЗОР"
 	controls.tv_power.text="ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ"
 	controls.tv_channel.disabled=not night.tv_on or night.tv_fault_left>0 or tune_left>0
@@ -1387,6 +1394,18 @@ func setup_buses() -> void:
 		if AudioServer.get_bus_index(bus)<0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.get_bus_count()-1,bus)
+	for voice_bus in ["DoorVoice","PhoneVoice"]:
+		if AudioServer.get_bus_index(voice_bus)<0:
+			AudioServer.add_bus()
+			var i:=AudioServer.get_bus_count()-1
+			AudioServer.set_bus_name(i,voice_bus)
+			AudioServer.set_bus_send(i,"Voices")
+			var low:=AudioEffectLowPassFilter.new()
+			low.cutoff_hz=1750.0 if voice_bus=="DoorVoice" else 3200.0
+			AudioServer.add_bus_effect(i,low)
+			var high:=AudioEffectHighPassFilter.new()
+			high.cutoff_hz=115.0 if voice_bus=="DoorVoice" else 275.0
+			AudioServer.add_bus_effect(i,high)
 	var master:=AudioServer.get_bus_index("Master")
 	if AudioServer.get_bus_effect_count(master)==0:
 		var limiter:=AudioEffectLimiter.new()
@@ -1430,12 +1449,13 @@ func play_voice(value:String) -> void:
 	speech_player.stop()
 	var clip:String=voice_map.get(value,"")
 	if clip.is_empty() or muted: return
-	var stream:=stream_or("res://assets/voice08/"+clip+".ogg")
+	var stream:=stream_or("res://assets/voice09/"+clip+".ogg","res://assets/voice08/"+clip+".ogg")
 	if stream==null: return
 	speech_player.stream=stream
-	speech_player.volume_db=-4
+	speech_player.bus="DoorVoice" if state=="playing" and looking else ("PhoneVoice" if state=="playing" and room==2 else "Voices")
+	speech_player.volume_db=-5 if speech_player.bus=="DoorVoice" else -3
 	speech_player.play()
-	subtitle_hold=maxf(subtitle_hold,stream.get_length())
+	subtitle_hold=maxf(subtitle_hold,stream.get_length()+0.20)
 
 func stop_audio() -> void:
 	suspend_audio(false)
@@ -1528,8 +1548,8 @@ func setup_audio() -> void:
 	add_child(water_audio)
 	water_audio.finished.connect(func(): if state=="playing" and not muted and (night.bath_tap>0 or night.kitchen_tap): water_audio.play())
 	music_available=ResourceLoader.exists("res://assets/tv_archive.ogg")
-	var names:Dictionary={"knock":"knock_03","attack":"scream_03","creak":"creak_03","door":"door_02","static":"switch_channel","tv_switch":"tv_switch","fight":"fight","chase":"chase","shadow":"shadow","dialtone":"dialtone","breath":"breath","receiver":"receiver","cup":"cup_04","electric":"electric_04","rustle":"rustle_05","cry_male":"cry_male_05","cry_female":"cry_female_05","plea_0":"plea_0_05","plea_1":"plea_1_05","plea_2":"plea_2_05","plea_3":"breath","plea_4":"breath","plea_5":"breath","bath_lure":"bath_lure_06","phone_anomaly":"phone_anomaly_06","yard_cry":"cry_male_05","swing":"swing_07","balcony_door":"balcony_07"}
-	var fallbacks:Dictionary={"knock":"knock","attack":"attack","door":"door","static":"static","tv_switch":"static","bath_lure":"shadow","phone_anomaly":"breath","swing":"creak_03","balcony_door":"door_02"}
+	var names:Dictionary={"knock":"knock_03","attack":"scream_03","creak":"creak_03","door":"door_02","static":"switch_channel","tv_switch":"tv_switch","fight":"fight","chase":"chase","shadow":"shadow","dialtone":"dialtone","breath":"breath","receiver":"receiver","cup":"cup_04","electric":"electric_04","rustle":"rustle_05","cry_male":"cry_male_05","cry_female":"cry_female_05","plea_0":"plea_0_05","plea_1":"plea_1_05","plea_2":"plea_2_05","plea_3":"breath","plea_4":"breath","plea_5":"breath","bath_lure":"bath_lure_06","phone_anomaly":"phone_anomaly_06","yard_cry":"cry_male_05"}
+	var fallbacks:Dictionary={"knock":"knock","attack":"attack","door":"door","static":"static","tv_switch":"static","bath_lure":"shadow","phone_anomaly":"breath"}
 	for key in names:
 		var player:=AudioStreamPlayer.new()
 		var fallback: String=fallbacks.get(key,"")
@@ -1541,7 +1561,7 @@ func setup_audio() -> void:
 
 func sync_audio() -> void:
 	if muted or state!="playing": return
-	ambient.volume_db=(-5 if room==5 and balcony_outside else (-9 if room==2 else (-14 if room==0 else -12)))-(8.0 if knock_duck>0 else 0.0)
+	ambient.volume_db=(-9 if room==2 else (-14 if room==0 else -12))-(8.0 if knock_duck>0 else 0.0)
 	clock_audio.volume_db=(-5 if room==1 else -18)-(8.0 if knock_duck>0 else 0.0)
 	if not clock_audio.playing and clock_audio.stream!=null: clock_audio.play()
 	phone_audio.volume_db=-9 if room==2 else -22
@@ -1596,9 +1616,7 @@ func play_effect(effect:String) -> void:
 		"bath_lure": player.volume_db=-7 if room==4 else -15
 		"phone_anomaly": player.volume_db=-9
 		"static","tv_switch": player.volume_db=-10 if room==1 else -23
-		"yard_cry": player.volume_db=-14 if room in [3,5] else -22
-		"swing": player.volume_db=-7 if room==5 else -23
-		"balcony_door": player.volume_db=-5 if room in [1,5] else -17
+		"yard_cry": player.volume_db=-14 if room==3 else -22
 		"fight","chase","shadow": player.volume_db=-8 if room==0 else -16
 		_: player.volume_db=-14
 	player.play()
@@ -1673,11 +1691,7 @@ func _process(delta:float) -> void:
 		if rustle_due<=0:
 			play_effect("rustle")
 			rustle_due=night.rng.randf_range(8.0,18.0) if night.fear>=80 else night.rng.randf_range(13.0,30.0)
-	if room==5 and night.yard_event!="тишина":
-		swing_due-=delta
-		if swing_due<=0 and not audio_players.swing.playing:
-			play_effect("swing")
-			swing_due=night.rng.randf_range(13.0,28.0)
+
 	if knock_duck>0:
 		knock_duck=maxf(0.0,knock_duck-delta)
 		if knock_duck==0: sync_audio()
@@ -1695,7 +1709,7 @@ func _process(delta:float) -> void:
 		dark_flash.color=Color(0,0,0,room_fade*2.7)
 	else:
 		dark_flash.color=Color(0,0,0,0)
-	var events:=night.advance(delta,looking,room==3,room==3 and kitchen_focus==2,room==4 and bath_focus==0,room==5 and balcony_outside)
+	var events:=night.advance(delta,looking,room==3,room==3 and kitchen_focus==2,room==4 and bath_focus==0,false)
 	if night.phase=="panic_pending":
 		update_crt()
 		sync_audio()
@@ -1709,11 +1723,14 @@ func _process(delta:float) -> void:
 		var cell:=bath_scene()
 		if current_scene_index!=cell: set_scene(cell,false)
 		mirror_writing.visible=bath_focus==0 and night.mirror_left>0 and night.phase!="panic_pending"
-		mirror_writing.phrase=night.mirror_text
-		mirror_writing.ratio=clampf((night.mirror_total-night.mirror_left)/3.7,0,1)
-		mirror_writing.queue_redraw()
-		mirror_writing.modulate.a=night.mirror_alpha()
-	else: mirror_writing.hide()
+		mirror_writing.rebuild(night.mirror_text)
+		room_mat.set_shader_parameter("wipe_mask",mirror_writing.wipe_texture)
+		room_mat.set_shader_parameter("wipe_progress",clampf((night.mirror_total-night.mirror_left)/6.5,0,1))
+		room_mat.set_shader_parameter("wipe_alpha",night.mirror_alpha())
+		mirror_writing.hide()
+	else:
+		mirror_writing.hide()
+		room_mat.set_shader_parameter("wipe_alpha",0.0)
 	if room==3 and kitchen_focus==1:
 		var cell:=77 if night.kitchen_tap else 62
 		if current_scene_index!=cell: set_scene(cell,false)
@@ -1721,10 +1738,8 @@ func _process(delta:float) -> void:
 	if yard_art.visible:
 		yard_art.t=visual_time
 		yard_art.fear=night.fear
-		yard_art.event=night.yard_event if room==5 else night.window_kind
+		yard_art.event=night.window_kind
 		yard_art.stage=night.window_stage
-		yard_art.outside=balcony_outside
-		yard_art.door_amount=move_toward(yard_art.door_amount,1.0 if night.balcony_open else 0.0,delta*1.45)
 		yard_art.queue_redraw()
 	event_context=true
 	for event in events:
@@ -1756,14 +1771,7 @@ func _process(delta:float) -> void:
 				if room==1: set_message("Телевизор сам переключил канал. "+(night.tv_read() if tv_focus else NightModel.CHANNELS[night.tv_channel]))
 			"mirror_end":
 				if room==4 and bath_focus==0: set_message("Надпись исчезла. Зеркало снова пустое.")
-			"balcony_wind":
-				play_effect("balcony_door")
-				if room in [1,5]: set_message("От порыва ветра балконная дверь распахнулась сама.")
-			"yard_start":
-				play_effect("swing" if night.yard_event in ["качели","тень над качелями"] else ("yard_cry" if night.yard_event=="погоня" else "shadow"))
-				if room==5: set_message(night.yard_caption())
-			"yard_end":
-				if room==5: set_message(night.yard_caption())
+
 			"window_1","window_2","window_3","window_0":
 				if event=="window_2" and night.window_kind in ["погоня","тьма"]: play_effect("yard_cry")
 				if room==3 and kitchen_focus==2: set_message(night.window_caption())
@@ -1840,3 +1848,173 @@ func _process(delta:float) -> void:
 		else:
 			eye_mat.set_shader_parameter("approach",0.0)
 	refresh()
+
+func sync_case()->void:
+	if night.case_cards.is_empty(): return
+	case_board.merge(night.case_cards)
+	case_board.save()
+
+func inspect_panel()->void:
+	if state!="playing" or room!=0 or looking: return
+	set_message(night.inspect_panel())
+	sync_case()
+	refresh()
+
+func show_clock()->void:
+	if state!="playing" or room!=1 or tv_focus: return
+	state="clock"
+	hud.hide()
+	suspend_audio(true)
+	summary_screen("НАСТЕННЫЕ ЧАСЫ",false)
+	var face:=ClockFace.new()
+	face.position=Vector2(420,108)
+	face.size=Vector2(440,440)
+	face.minutes=night.game_minutes()
+	overlay.add_child(face)
+	label(overlay,Rect2(474,555,332,67),night.clock(),44,INK,true)
+	button(overlay,Rect2(976,601,186,55),"НАЗАД",resume_pause)
+
+func show_board()->void:
+	if state!="playing" or room!=1 or tv_focus or night.phase=="panic_pending": return
+	sync_case()
+	state="investigation"
+	hud.hide()
+	suspend_audio(true)
+	board_mode=0
+	board_page=0
+	board_selected.clear()
+	board_notice=""
+	render_board()
+
+func portrait_texture(index:int)->Texture2D:
+	var tex:Texture2D=ATLAS
+	var cell:=index
+	var grid:=3
+	if index>=52: tex=visitors_d; cell=index-52
+	elif index>=35: tex=visitors_c; cell=index-35
+	elif index>=22: tex=visitors_b; cell=index-22
+	elif index>=13: tex=visitors_a; cell=index-13
+	elif index>=9: tex=EXTRA_ATLAS; cell=index-9; grid=2
+	var art:=AtlasTexture.new()
+	art.atlas=tex
+	var cell_size:=tex.get_size()/float(grid)
+	art.region=Rect2(Vector2(cell%grid,cell/grid)*cell_size,cell_size)
+	return art
+
+func board_select(id:String)->void:
+	if id in board_selected: board_selected.erase(id)
+	else:
+		if board_selected.size()>=2: board_selected.pop_front()
+		board_selected.append(id)
+	board_notice=""
+	render_board()
+
+func board_connect()->void:
+	if board_selected.size()!=2: return
+	board_notice=case_board.connect_cards(board_selected[0],board_selected[1])
+	case_board.save()
+	render_board()
+
+func board_unlink()->void:
+	if board_selected.size()!=2: return
+	case_board.remove_link(board_selected[0],board_selected[1])
+	case_board.save()
+	board_notice="Связь снята."
+	render_board()
+
+func render_board()->void:
+	if state!="investigation": return
+	clear_overlay()
+	var photo:=TextureRect.new()
+	photo.texture=CORK
+	photo.position=Vector2(0,0)
+	photo.size=Vector2(W,H)
+	photo.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode=TextureRect.STRETCH_SCALE
+	photo.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(photo)
+	rect_color(overlay,Rect2(0,0,W,H),Color(0.035,0.019,0.01,.26))
+	panel(overlay,Rect2(32,26,1216,72),Color(.07,.052,.037,.92))
+	label(overlay,Rect2(52,32,558,52),"ДОСКА РАССЛЕДОВАНИЯ",29,INK)
+	label(overlay,Rect2(635,37,385,42),"Ночь остановлена • "+night.clock(),19,GOLD,true)
+	button(overlay,Rect2(1060,35,156,51),"НАЗАД",resume_pause)
+	var filters:=["ЭТА НОЧЬ","ДОКУМЕНТЫ","ПОКАЗАНИЯ"]
+	for i in range(3):
+		var v:=i
+		button(overlay,Rect2(52+i*245,106,235,46),filters[i],func(): board_mode=v; board_page=0; render_board(),board_mode==i)
+	var ids:=case_board.visible_ids(night.seed_value,board_mode)
+	var pages:=maxi(1,ceili(float(ids.size())/6.0))
+	board_page=clampi(board_page,0,pages-1)
+	var shown:=ids.slice(board_page*6,min((board_page+1)*6,ids.size()))
+	var threads:=ThreadArt.new()
+	threads.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	threads.size=Vector2(W,H)
+	threads.links=case_board.links
+	overlay.add_child(threads)
+	for i in range(shown.size()):
+		var id:String=shown[i]
+		var c:Dictionary=case_board.cards[id]
+		var x:=55+(i%3)*252
+		var y:=180+(i/3)*204
+		var box:=Rect2(x,y,228,184)
+		threads.anchors[id]=Vector2(x+114,y+9)
+		rect_color(overlay,Rect2(x+5,y+7,228,184),Color(.10,.06,.025,.48))
+		var card_button:=button(overlay,box,"",func(): board_select(id),id in board_selected)
+		var paper:=Color("#b6b29d") if c.type=="показание" else Color("#e0cfaa")
+		var outline:=Color("#8f2324") if id in board_selected else Color("#7e6545")
+		for mode in ["normal","hover","pressed","focus"]: card_button.add_theme_stylebox_override(mode,style(paper,outline,2))
+		var pin:=rect_color(card_button,Rect2(106,4,15,15),Color("#9d2827"))
+		pin.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var pic:int=int(c.get("image",-1))
+		if pic>=0:
+			var pic_node:=TextureRect.new()
+			pic_node.texture=portrait_texture(pic)
+			pic_node.position=Vector2(10,22)
+			pic_node.size=Vector2(206,83)
+			pic_node.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+			pic_node.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			pic_node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			card_button.add_child(pic_node)
+		var t:=label(card_button,Rect2(11,109 if pic>=0 else 28,206,54),str(c.title),19,Color("#30271f"),true)
+		t.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
+		if pic<0:
+			var excerpt:=label(card_button,Rect2(12,83,204,67),str(c.body).left(86)+"…",14,Color("#493b2e"))
+			excerpt.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
+		var kind:=label(card_button,Rect2(10,160,208,21),str(c.type).to_upper()+" • "+str(c.time),12,Color("#684a35"),true)
+		kind.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
+	threads.queue_redraw()
+	if shown.is_empty():
+		panel(overlay,Rect2(70,240,692,222),Color(.11,.075,.04,.85))
+		label(overlay,Rect2(96,256,641,190),"Пока здесь пусто. Осмотри щиток в прихожей, посмотри новости или расспроси посетителя. Сведения появятся только после обнаружения.",23,INK,true)
+	button(overlay,Rect2(55,606,155,55),"◀",func(): board_page-=1; render_board()).disabled=board_page<=0
+	label(overlay,Rect2(225,608,365,51),"%d / %d • %d карточек"%[board_page+1,pages,ids.size()],20,INK,true)
+	button(overlay,Rect2(609,606,155,55),"▶",func(): board_page+=1; render_board()).disabled=board_page>=pages-1
+	panel(overlay,Rect2(826,106,402,556),Color(.06,.05,.034,.96))
+	var c:Dictionary={}
+	if not board_selected.is_empty(): c=case_board.cards[board_selected[-1]]
+	var title_text:="Сопоставь сведения" if c.is_empty() else str(c.title)
+	label(overlay,Rect2(846,116,356,49),title_text,23,GOLD)
+	var detail:=RichTextLabel.new()
+	detail.position=Vector2(848,176)
+	detail.size=Vector2(352,285)
+	detail.scroll_active=true
+	detail.bbcode_enabled=false
+	detail.add_theme_font_size_override("normal_font_size",20)
+	detail.add_theme_color_override("default_color",INK)
+	var body:="Нажми карточку, чтобы прочитать источник. Выбери вторую, затем проверь связь. Красная нить — подтверждённое совпадение; бледная — гипотеза. Показания не подтверждают личность."
+	if not c.is_empty():
+		body=str(c.type).to_upper()+"\n"+str(c.source)+" • "+str(c.time)+"\n\n"+str(c.body)
+		for l in case_board.links.values():
+			if l.a==board_selected[-1] or l.b==board_selected[-1]:
+				var other:String=l.b if l.a==board_selected[-1] else l.a
+				if case_board.cards.has(other): body+="\n\n"+("СВЯЗЬ: " if l.confirmed else "ГИПОТЕЗА: ")+str(case_board.cards[other].title)+"\n"+str(l.text)
+	detail.text=(board_notice+"\n\n" if not board_notice.is_empty() else "")+body
+	overlay.add_child(detail)
+	var selected_text:="Выбрано: "+str(board_selected.size())+"/2"
+	if board_selected.size()==2: selected_text=str(case_board.cards[board_selected[0]].title)+" + "+str(case_board.cards[board_selected[1]].title)
+	label(overlay,Rect2(846,468,359,49),selected_text,16,GOLD,true)
+	var connect_button:=button(overlay,Rect2(844,520,365,52),"ПРОВЕРИТЬ СВЯЗЬ",board_connect,true)
+	connect_button.disabled=board_selected.size()!=2
+	var unlink_button:=button(overlay,Rect2(844,578,174,46),"СНЯТЬ НИТЬ",board_unlink)
+	unlink_button.disabled=board_selected.size()!=2
+	button(overlay,Rect2(1029,578,180,46),"СБРОС ВЫБОРА",func(): board_selected.clear(); board_notice=""; render_board()).add_theme_font_size_override("font_size",15)

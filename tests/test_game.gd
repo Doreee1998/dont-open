@@ -59,7 +59,7 @@ func run() -> void:
 	g.night._sync_fear()
 	g.night.mirror_due=0.1
 	g._process(0.2)
-	check(g.current_scene_index==67 and g.night.clue_mirror and g.mirror_writing.visible,"Mirror shadow + writing")
+	check(g.current_scene_index==67 and g.night.clue_mirror and g.mirror_writing.wipe_texture!=null and not g.mirror_writing.visible,"Mirror shadow + writing")
 	g.controls.bath_action.pressed.emit()
 	check(g.current_scene_index==66 and g.night.mirror_left==0,"Mirror wipe")
 	g.night.fear=80
@@ -83,21 +83,16 @@ func run() -> void:
 	g._process(3.6)
 	check(g.current_scene_index==72,"Window running follow-through")
 	g.go(1)
-	check(g.controls.balcony.visible,"Balcony navigation")
-	g.open_balcony()
-	check(g.room==5 and g.current_scene_index==85 and g.yard_art.visible,"Balcony view")
-	g.night.balcony_open=false
-	g.toggle_balcony_door()
-	check(g.night.balcony_open,"Balcony opens")
-	g.step_balcony()
-	check(g.balcony_outside,"Step onto balcony")
-	g.night.yard_left=12.0
-	g.night.yard_event="тень над качелями"
-	g._process(0.1)
-	check(g.yard_art.event=="тень над качелями" and g.night.clue_balcony,"Yard event")
-	g.step_balcony()
-	g.toggle_balcony_door()
-	check(not g.night.balcony_open,"Balcony close")
+	check(g.controls.board.visible and g.wall_clock.visible,"Board and clock are available in living room")
+	g.go(5)
+	check(g.room==1,"Removed balcony inaccessible")
+	g.go(0)
+	g.inspect_panel()
+	check(g.night.clue_panel,"Panel replacement clue")
+	g.go(1)
+	g.show_board()
+	check(g.state=="investigation" and g.case_board.cards.has("panel"),"Investigation opened")
+	g.resume_pause()
 	g.night.next_visitor()
 	g.night.phase="visitor"
 	g.night.current=Model.VISITORS[0].duplicate()
@@ -114,7 +109,14 @@ func run() -> void:
 	check(g.night.asked[3] and g.controls.q4.visible,"Fourth question")
 	g.night.ring_due=0.2
 	g._process(0.4)
-	check(g.night.ring_active and g.phone_hint.visible,"Ring during peephole")
+	check(not g.night.ring_active,"No ring during peephole")
+	g.night.phase="waiting"
+	g.night.ring_cooldown=0
+	g.night.countdown=25.0
+	g.night.independent_ring_due=0.1
+	g.go(2)
+	g._process(0.4)
+	check(g.night.ring_active and g.phone_hint.visible,"Ring in safe interval")
 	g.go(2)
 	g.answer()
 	check(not g.night.ring_active and g.night.clue_call and g.night.phone_off_hook,"Answer ring")
@@ -131,6 +133,7 @@ func run() -> void:
 	g.close_phone_panel()
 	g.answer()
 	check(not g.night.phone_off_hook,"Hang up")
+	g.night.phase="visitor"
 	g.go(0)
 	g.look()
 	g.decide(true)

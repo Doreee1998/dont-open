@@ -28,7 +28,8 @@ func run() -> void:
 				n.clue_hall=true
 				if key=="secret":
 					n.dial("46") # Premature attempt must not permanently lock the secret.
-					n.tv_channel=5
+					n.index=6
+					n.tv_channel=4
 					n.tv_read()
 					n.dial("46")
 					check(n.secret_trace,"Secret phone line")
@@ -64,7 +65,7 @@ func run() -> void:
 	n._sync_fear()
 	var conflicts:=0
 	var directed:=0
-	var triggers=["mirror_shadow","bath_water","bath_blood","kitchen_tap","window_1","yard_start","tv_auto","tv_shift","tv_fault","kitchen_flicker","balcony_wind"]
+	var triggers=["mirror_shadow","bath_water","bath_blood","kitchen_tap","window_1","tv_auto","tv_shift","tv_fault","kitchen_flicker"]
 	for i in range(1800):
 		var events=n.advance(0.5,false)
 		var triggered:=0
@@ -107,10 +108,10 @@ func run() -> void:
 	check(not before.is_empty(),"Restored deck")
 	g.night.tv_channel=0
 	var channels:Dictionary={}
-	for i in range(7):
+	for i in range(6):
 		channels[g.night.tv_channel]=true
 		g.night.tv_next()
-	check(channels.size()==7,"Seven channels")
+	check(channels.size()==6,"Six channels")
 	check(g.voice_map.size()>=27,"Voice mapping")
 	check(g.prefs.read_checkpoint().has("night"),"Checkpoint exists")
 	g.prefs.clear_checkpoint()

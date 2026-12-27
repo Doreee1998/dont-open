@@ -4,3 +4,8 @@ build/
 *.jks
 *.apk
 *.aab
+
+*.p12
+*.pem
+*password.txt
+*signing-recovery.zip

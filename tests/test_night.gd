@@ -176,7 +176,7 @@ func _initialize() -> void:
 		total_seconds+=n.elapsed
 	check(min_gap>=115.0,"Phone cooldown too short")
 	print("Phone pacing: max=",max_calls," min gap=",min_gap," average=",float(total_calls)/150.0," night average seconds=",total_seconds/150.0)
-	check(total_seconds/150.0>=900 and total_seconds/150.0<=1200,"Average night not within target")
+	check(total_seconds/150.0>=780 and total_seconds/150.0<=960,"Average night not within target")
 	n.director_enabled=false
 	# Fear and consequences are based on choices, not monster appearance.
 	n.reset(44)
@@ -304,30 +304,27 @@ func _initialize() -> void:
 	n.clue_tv=true
 	n.clue_call=true
 	n.clue_hall=true
-	n.clue_balcony=true
+	n.clue_panel=true
 	n.finish()
 	check(n.ending=="partial_truth","Partial truth")
 	n.reset(119)
-	n.balcony_due=0.1
-	check("balcony_wind" in n.advance(0.2,false) and n.balcony_open,"Wind opens balcony")
-	n.toggle_balcony()
-	check(not n.balcony_open and n.balcony_due>30,"Close balcony")
+	check(not n.clue_panel,"Panel hidden before inspection")
+	n.inspect_panel()
+	check(n.clue_panel and n.case_cards.has("panel"),"Panel clue collected")
+	n.index=6
+	n.inspect_panel()
+	check(n.case_cards.has("history_"+str(n.history_document)),"History document discovered")
 	n.fear=95
 	n._sync_fear()
-	var seen_yard:Dictionary={}
 	var seen_window:Dictionary={}
 	for i in range(35):
 		n.phase="waiting"
 		n.countdown=9999
-		n.yard_left=0
-		n.yard_due=0.1
 		n.window_stage=0
 		n.window_due=0.1
-		n.advance(0.2,false,false,false,false,true)
-		seen_yard[n.yard_event]=true
+		n.advance(0.2,false,false,true,false)
 		seen_window[n.window_kind]=true
-		n.advance(0.2,false,false,false,false,true)
-	check(seen_yard.size()==6 and seen_window.size()==6 and n.clue_balcony,"High fear event variety")
+	check(seen_window.size()==6,"High fear window variety")
 	n.finish()
 	check(n.clock()=="06:00" and n.game_minutes()==1800.0,"Dawn clock")
 	print("Fear and anomalies: wrong decision, timeout, safe refusal, dialogue order, mirror and window, panic all tested")

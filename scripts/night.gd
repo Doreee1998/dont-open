@@ -22,7 +22,8 @@ const NewPeople = preload("res://scripts/dialogues_07.gd")
 const ADDRESS = "Липовая улица, дом 17, квартира 46"
 const PEOPLE_COUNT = 7
 const Story=preload("res://scripts/story_08.gd")
-const BASE_WAIT=Vector2(32.0,42.0)
+const BASE_WAIT=Vector2(22.0,30.0)
+const InvestigationStory=preload("res://scripts/story_09.gd")
 const PLEAS = [
 	"«Помогите! Пожалуйста, откройте!»",
 	"«Не оставляйте меня здесь!»",
@@ -41,9 +42,9 @@ const DEADLINE = 72.0
 const MAX_RINGS = 6
 const MORE = preload("res://scripts/people_04.gd").PEOPLE
 const EMPTY_SECOND = {"name":"Повторный пустой стук","image":3,"kind":"empty","intro":"Три глухих удара. На площадке ни души.","q1":"Никто не отвечает.","q2":"Из-за перил доносится тихий вздох.","hint":"Пустая лестничная площадка."}
-const KITCHEN_NOTES = Story.NOTES
-const FIRST_DELAY = 22.0
-const CHANNELS = ["НОВОСТИ", "КУЛЬТУРА", "НЕТ СИГНАЛА", "ЭКСТРЕННЫЙ ЭФИР", "МУЛЬТФИЛЬМ", "ДОКУМЕНТАЛЬНЫЙ", "ПОГОДА"]
+const KITCHEN_NOTES = InvestigationStory.KITCHEN_NOTES
+const FIRST_DELAY = 15.0
+const CHANNELS = ["НОВОСТИ", "КУЛЬТУРА", "НЕТ СИГНАЛА", "ЭКСТРЕННЫЙ ЭФИР", "ДОКУМЕНТАЛЬНЫЙ", "ПОГОДА"]
 const NEWS = [
 	"МЕСТНЫЕ НОВОСТИ: из-под стражи сбежал опасный преступник. Жителей просят оставаться дома.",
 	"СВОДКА: горожане сообщают о длинных тенях на стенах. Источник света не найден.",
@@ -62,7 +63,7 @@ const EMERGENCY = [
 ]
 # Each incoming caller has a unique conversation; harder calls unlock with fear.
 const CALLS = [
-	{"name":"Диспетчер","kind":"dispatcher","min":0,"text":"Квартира сорок шесть? Это диспетчер. Слушайте внимательно.","q1":"Станция в подвале передаёт чужие голоса. Запомните номер сигнала: сорок шесть.","q2":"Спросите о прошлой встрече. Они повторяют слова, но путают детали."},
+	{"name":"Диспетчер","kind":"dispatcher","min":0,"text":"Квартира сорок шесть? Это диспетчер. Слушайте внимательно.","q1":"В журнале ремонта есть отметка о шкафе связи. Проверьте бумаги возле щитка. Номер там, а о причине пока рано говорить.","q2":"Спросите о прошлой встрече. Они повторяют слова, но путают детали."},
 	{"name":"Соседка, кв. 21","kind":"neighbor","min":0,"text":"«Это Вера из двадцать первой. В подъезде кто-то ходит. Я заперлась».","q1":"«Вчера ты помог мне донести продукты. Помнишь?»","q2":"«Я слышала голос человека, которого давно здесь нет». "},
 	{"name":"Неизвестный","kind":"whisper","min":40,"text":"В трубке — неровное дыхание. Кто-то очень тихо шепчет: «Ты слышишь?»","q1":"«Я не помню. Зато помню тебя».","q2":"«Посмотри в зеркало. Только не оборачивайся»."},
 	{"name":"Эхо","kind":"echo","min":60,"text":"Из трубки доносится твой голос: «Алло? Алло?» Слова звучат чуть раньше, чем ты их произносишь.","q1":"«Кто это? Кто это?» — голос повторяет вопрос.","q2":"«Не клади трубку. Не клади…»"},
@@ -82,19 +83,16 @@ const MIRROR_TEXTS = [
 	["ТЫ СЛЕДУЮЩИЙ", "ТЫ ИХ НЕ ПУСТИЛ", "ОНО В КВАРТИРЕ"],
 	["Я УЖЕ ЗДЕСЬ", "ТЕБЕ НЕ СПРЯТАТЬСЯ", "ПОСМОТРИ НАЗАД"]
 ]
-const YARD_EVENTS = ["качели","фары","двойник","погоня","тень над качелями","тишина"]
 const WINDOW_EVENTS = ["фары","фонарь","погоня","двойник","тьма","наблюдатель"]
 var rescued_names: Array[String] = []
 var lost_names: Array[String] = []
-var balcony_open := false
-var balcony_due := 65.0
-var yard_due := 999.0
-var yard_left := 0.0
-var yard_event := ""
-var last_yard := ""
 var window_kind := "погоня"
 var last_window := ""
-var clue_balcony := false
+var clue_panel := false
+var case_cards:Dictionary={}
+var history_document:=0
+var call_protection:=0.0
+var game_time_floor:=1380.0
 var fear_tier := 0
 var fear_reason := ""
 var fear_change := 0
@@ -287,12 +285,26 @@ func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {})
 		person.q1=str(person.q1)+" Мне %d, работаю: %s." % [person.age,person.profession]
 		person.bio="%s, %d лет. %s." % [person.name,person.age,person.profession]
 		deck.append(person)
-	# Relationships are authored from shared neighbourhood context, not mutable roles.
+	# Shared past is independent of roles. Two witnesses can confirm the same event.
+	var apartments:=range(3,46)
+	_shuffle(apartments)
 	for i in range(selected.size()):
-		var partner:Dictionary=deck[(i+1)%selected.size()]
-		deck[i].related_name=partner.name
-		deck[i].q3=str(deck[i].q3)+" Знаю "+str(partner.name)+" по двору — мы видели объявление о ремонте оповещения у подъезда."
-		deck[i].q4=str(deck[i].q4)+" ("+str(deck[i].manner)+".)"
+		deck[i].apartment=apartments[i]
+	for i in range(0,selected.size()-1,2):
+		var topic:String=InvestigationStory.PAIR_TOPICS[(i/2+int(posmod(new_seed,6)))%6]
+		for a in [i,i+1]:
+			var b:int=i+1 if a==i else i
+			deck[a].related_name=deck[b].name
+			deck[a].q3=str(deck[a].q3)+" Кв. %d. Мы с жильцом по имени %s (кв. %d) %s."%[deck[a].apartment,deck[b].name,deck[b].apartment,topic]
+	if selected.size()%2:
+		deck[selected.size()-1].q3=str(deck[selected.size()-1].q3)+" Кв. %d. Вчера видели мастера у щитка."%deck[selected.size()-1].apartment
+	for person in deck:
+		var job:String=person.profession
+		var job_note:="В домоуправлении объявление о работах висело без подписи."
+		if "элект" in job or "техник" in job or "радио" in job or "связ" in job: job_note="На щитке старая пломба. Это не обычный квартирный автомат."
+		elif "печат" in job or "библиот" in job or "почт" in job or "секрет" in job: job_note="В архивной подшивке лист за октябрь был вырван."
+		elif "сторож" in job or "вахт" in job or "домоуправ" in job: job_note="В журнале дежурства есть запись о работах в подвале."
+		person.q4=str(person.q4)+" "+job_note
 
 	deck.append(EMPTY.duplicate())
 	deck.append(EMPTY_SECOND.duplicate())
@@ -310,15 +322,13 @@ func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {})
 	rejected=0
 	rescued_names.clear()
 	lost_names.clear()
-	balcony_open=false
-	balcony_due=rng.randf_range(52.0,95.0)
-	yard_due=999.0
-	yard_left=0.0
-	yard_event=""
-	last_yard=""
 	window_kind="погоня"
 	last_window=""
-	clue_balcony=false
+	clue_panel=false
+	case_cards.clear()
+	history_document=int(posmod(new_seed,InvestigationStory.DOCS.size()))
+	call_protection=0.0
+	game_time_floor=1380.0
 	clue_tv=false
 	clue_call=false
 	clue_kitchen=false
@@ -419,7 +429,7 @@ func reset(new_seed: int, recent: Array = [], previous_stories: Dictionary = {})
 	phone_history.clear()
 	dial_counts.clear()
 	missed_calls=0
-	independent_ring_due=rng.randf_range(65.0,100.0)
+	independent_ring_due=rng.randf_range(41.0,65.0)
 	tv_on=true
 	tv_channel=0
 	tv_due=-1.0
@@ -452,8 +462,9 @@ func inspect() -> void:
 		return
 	if phase!="visitor" or ring_checked: return
 	ring_checked=true
-	if not ring_active and not phone_off_hook and ring_due<0 and ring_cooldown<=0 and ring_count<_ring_limit() and (not peek_ring_done or fear_tier>=2) and index>=ring_guarantee_index and current.kind!="empty":
-		ring_due=rng.randf_range(1.5,3.8)
+	if index>=ring_guarantee_index and not peek_ring_done:
+		peek_ring_done=true
+		independent_ring_due=minf(independent_ring_due,5.0)
 
 func _ring_limit() -> int:
 	return 3+fear_tier
@@ -482,11 +493,13 @@ func note(key:String, value:String) -> void:
 
 func reward_evidence(key:String) -> void:
 	if evidence_seen.has("clue_"+key): return
-	note("clue_"+key,Story.EVIDENCE[key])
+	var e:Array=InvestigationStory.EVIDENCE[key]
+	note("clue_"+key,str(e[1]))
+	add_case(key,str(e[0]),str(e[1]),str(e[2]),str(e[3]),key)
 	change_fear(-mini(3,fear-40) if fear>=40 else -3,"Новая улика")
 
 func collect_evidence() -> void:
-	for pair in [["tv",clue_tv],["call",clue_call],["kitchen",clue_kitchen],["hall",clue_hall],["mirror",clue_mirror],["window",clue_window],["balcony",clue_balcony],["archive",archive_clue],["secret",secret_trace]]:
+	for pair in [["tv",clue_tv],["call",clue_call],["kitchen",clue_kitchen],["hall",clue_hall],["mirror",clue_mirror],["window",clue_window],["panel",clue_panel],["archive",archive_clue],["secret",secret_trace]]:
 		if pair[1]: reward_evidence(pair[0])
 
 func calm(key:String) -> void:
@@ -496,10 +509,10 @@ func calm(key:String) -> void:
 	change_fear(-3,"Аномалия устранена")
 
 func may_direct() -> bool:
-	return not director_enabled or (phase=="waiting" and countdown>12.0 and director_gap<=0.0 and not ring_active and not phone_off_hook and loss_stage==0 and tv_fault_left<=0 and mirror_left<=0 and window_stage==0 and yard_left<=0 and not bath_anomaly and not kitchen_tap)
+	return not director_enabled or (phase=="waiting" and countdown>13.0 and director_gap<=0.0 and not ring_active and not phone_off_hook and loss_stage==0 and tv_fault_left<=0 and mirror_left<=0 and window_stage==0 and not bath_anomaly and not kitchen_tap)
 
 func direct() -> void:
-	if director_enabled: director_gap=[18.0,24.0,17.0,12.0][fear_tier]
+	if director_enabled: director_gap=[12.0,15.0,12.0,9.0][fear_tier]
 
 func _sync_fear() -> void:
 	var tier:=3 if fear>=80 else (2 if fear>=60 else (1 if fear>=40 else 0))
@@ -514,9 +527,6 @@ func _sync_fear() -> void:
 		bath_due=999
 		kitchen_tap=false
 		tap_due=999
-		yard_event=""
-		yard_left=0
-		yard_due=999
 		window_stage=0
 		window_due=999
 		kitchen_flicker=0
@@ -528,8 +538,6 @@ func _sync_fear() -> void:
 	bath_due=minf(bath_due,_interval(9,16))
 	tap_due=minf(tap_due,_interval(12,22))
 	window_due=minf(window_due,_interval(15,28))
-	yard_due=minf(yard_due,_interval(12,24))
-	balcony_due=minf(balcony_due,_interval(35,60))
 	kitchen_light_due=minf(kitchen_light_due,_interval(8,15))
 	tv_fault_due=minf(tv_fault_due,_interval(25,42))
 	tv_shift_due=minf(tv_shift_due,_interval(12,24))
@@ -540,7 +548,7 @@ func _sync_fear() -> void:
 		bath_due=1.0
 
 func _start_ring() -> bool:
-	if ring_active or phone_off_hook or ring_cooldown>0 or ring_count>=_ring_limit(): return false
+	if phase!="waiting" or ring_active or phone_off_hook or ring_cooldown>0 or ring_count>=_ring_limit(): return false
 	active_caller=-1
 	# At high fear favor an unlocked uncanny caller, but never repeat an incoming call.
 	for candidate in call_order:
@@ -550,6 +558,7 @@ func _start_ring() -> bool:
 	call_order.erase(active_caller)
 	ring_active=true
 	ring_left=10.0
+	call_protection=0.0
 	ring_count+=1
 	ring_cooldown=[115.0,95.0,75.0,60.0][fear_tier]
 	return true
@@ -610,9 +619,8 @@ func _update_tv_text() -> void:
 		3:
 			tv_text=EMERGENCY[emergency_order[emergency_pos%emergency_order.size()]]
 			emergency_pos+=1
-		4: tv_text="Мультфильм «Фонарик и облако». Маленький почтальон ищет свет." if fear_tier<2 else "Мультфильм застывает. Почтальон пропал; фонарь продолжает качаться."
-		5: tv_text=Story.TRACE
-		6: tv_text="Прогноз: ночью дождь, порывы ветра, к утру туман." if fear_tier<2 else "Прогноз: Липовая улица, дом 17. Освещение не восстановлено. Не покидайте квартиры."
+		4: tv_text=InvestigationStory.ARCHIVE_EARLY if index<5 else InvestigationStory.ARCHIVE_LATE
+		5: tv_text="Прогноз: ночью дождь, порывы ветра, к утру туман." if fear_tier<2 else "Прогноз: Липовая улица, дом 17. Освещение не восстановлено. Не покидайте квартиры."
 
 func tv_toggle() -> bool:
 	if phase not in ["waiting","visitor","incident"]: return tv_on
@@ -635,15 +643,18 @@ func tv_next() -> String:
 	return tv_read()
 
 func tv_read() -> String:
+	if tv_channel==4: tv_text=InvestigationStory.ARCHIVE_EARLY if index<5 else InvestigationStory.ARCHIVE_LATE
 	if not tv_on: return "Экран погас. В комнате слышен только дождь."
 	if tv_fault_left>0: return "Телевизор зашипел. Изображение сорвалось."
 	if tv_channel==3 or (tv_channel==0 and news_index in [2,3,4,7]): clue_tv=true
-	if tv_channel==5: archive_clue=true
+	if tv_channel==4 and index>=5: archive_clue=true
 	collect_evidence()
+	if tv_channel in [0,3]: add_case("tv_"+str(tv_text.hash()),"Вырезка эфира",tv_text,"Телевизор • "+clock(),"сводка","tv" if tv_channel==3 or news_index in [2,3,4,7] else "news")
+	if tv_channel==4: add_case("archive_early" if index<5 else "archive","Архивная передача",tv_text,"Документальный канал","сводка","archive" if index>=5 else "history")
 	return tv_text
 
 func clue_count() -> int:
-	return int(clue_tv)+int(clue_call)+int(clue_kitchen)+int(clue_hall)+int(clue_mirror)+int(clue_window)+int(clue_balcony)
+	return int(clue_tv)+int(clue_call)+int(clue_kitchen)+int(clue_hall)+int(clue_mirror)+int(clue_window)+int(clue_panel)
 
 func kitchen_switch() -> bool:
 	if phase not in ["waiting","visitor","incident"]: return kitchen_light_on
@@ -657,6 +668,7 @@ func kitchen_search(place:int) -> String:
 	if place==kitchen_secret:
 		clue_kitchen=true
 		collect_evidence()
+		add_case("kitchen_"+str(kitchen_secret),"Записка техника",KITCHEN_NOTES[kitchen_secret],"Кухня","документ","kitchen")
 		return KITCHEN_NOTES[kitchen_secret]
 	match place:
 		0: return "Кружка ещё тёплая. Рядом — выцветшая квитанция. Ты не наливал чай."
@@ -665,6 +677,7 @@ func kitchen_search(place:int) -> String:
 
 func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: bool=false, mirror_watch: bool=false, balcony_watch: bool=false) -> Array[String]:
 	var events: Array[String]=[]
+	call_protection=maxf(0.0,call_protection-dt)
 	if phase not in ["waiting","visitor","incident","panic_pending"]: return events
 	elapsed+=dt
 	director_gap=maxf(0.0,director_gap-dt)
@@ -695,32 +708,6 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 				ending="panic"
 				events.append("panic")
 		return events
-	# Wind is physical even at zero fear; supernatural events unlock later.
-	if not balcony_open:
-		balcony_due-=dt
-		if balcony_due<=0 and may_direct():
-			direct()
-			balcony_open=true
-			_hint("В ГОСТИНОЙ: ХЛОПНУЛА БАЛКОННАЯ ДВЕРЬ",10)
-			events.append("balcony_wind")
-	if yard_left>0:
-		yard_left=maxf(0.0,yard_left-dt)
-		if balcony_watch: clue_balcony=true
-		if yard_left==0:
-			yard_event=""
-			events.append("yard_end")
-			yard_due=_interval(44,80)
-	elif fear_tier>0:
-		yard_due-=dt
-		if yard_due<=0 and may_direct():
-			direct()
-			var options:Array=YARD_EVENTS.slice(0,2 if fear_tier==1 else (4 if fear_tier==2 else 6))
-			options.erase(last_yard)
-			yard_event=options[rng.randi_range(0,options.size()-1)]
-			last_yard=yard_event
-			yard_left=15.0
-			_hint("ВО ДВОРЕ СЛЫШЕН СТРАННЫЙ ШУМ",12)
-			events.append("yard_start")
 	if fear_tier>0:
 		if mirror_left>0:
 			mirror_left=maxf(0.0,mirror_left-dt)
@@ -809,8 +796,8 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 		if (may_direct() or (not director_enabled and phase=="waiting")) and not looking and _start_ring():
 			direct()
 			events.append("ring")
-			independent_ring_due=_interval(155.0,215.0)
-		else: independent_ring_due=rng.randf_range(18.0,35.0)
+			independent_ring_due=_interval(105.0,145.0)
+		else: independent_ring_due=rng.randf_range(4.0,10.0)
 	if tv_on:
 		if tv_fault_left>0:
 			tv_fault_left-=dt
@@ -870,16 +857,7 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 		else: kitchen_cup_due=8.0
 	if phase in ["visitor","incident"]:
 		event_elapsed+=dt
-		if ring_due>=0:
-			if looking and phase=="visitor":
-				ring_due-=dt
-				if ring_due<=0:
-					ring_due=-1
-					if _start_ring():
-						countdown=maxf(countdown,30.0)
-						peek_ring_done=true
-						events.append("ring")
-			else: ring_due=-1
+		ring_due=-1
 		if repeat_due>=0:
 			repeat_due-=dt
 			if repeat_due<=0:
@@ -888,6 +866,9 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 	countdown-=dt
 	if countdown<=0:
 		if phase=="waiting":
+			if ring_active or call_protection>0.0:
+				countdown=1.0
+				return events
 			next_visitor()
 			if phase=="finished": events.append("finish")
 			elif phase=="incident": events.append("hall_"+str(current.cue))
@@ -895,7 +876,7 @@ func advance(dt: float, looking: bool, in_kitchen: bool=false, window_watch: boo
 		elif phase=="incident":
 			phase="waiting"
 			wait_start_fraction=0.85
-			countdown=rng.randf_range(BASE_WAIT.x,BASE_WAIT.y)
+			countdown=wait_interval()
 			wait_duration=countdown
 			events.append("hall_end")
 		else:
@@ -909,6 +890,7 @@ func ask(which: int) -> String:
 	asked[which]=true
 	var value:String=str(current.get(["q1","q2","q3","q4"][which],"В ответ — тишина."))
 	note("reply_%d_%d"%[index,which],"%s: %s"%[current.name if asked[0] else "Посетитель",value])
+	if current.kind!="empty": witness_card()
 	return value
 
 func _phone_record(name:String) -> void:
@@ -918,6 +900,7 @@ func _phone_record(name:String) -> void:
 func answer_phone() -> String:
 	if phone_off_hook: return phone_last if not phone_last.is_empty() else "Трубка снята."
 	phone_off_hook=true
+	if phase=="waiting" and ring_active: call_protection=22.0
 	phone_questions=[false,false]
 	phone_q=["",""]
 	if not ring_active or active_caller<0:
@@ -934,6 +917,7 @@ func answer_phone() -> String:
 	active_caller=-1
 	if caller.kind=="dispatcher": clue_call=true
 	phone_identity=caller.name
+	phone_case(phone_last)
 	collect_evidence()
 	return phone_last
 
@@ -941,6 +925,7 @@ func phone_query(which:int) -> String:
 	if not phone_off_hook or which<0 or which>1 or phone_q[which]=="": return "В трубке нет ответа. Набери номер."
 	phone_questions[which]=true
 	phone_last=phone_q[which]
+	phone_case(phone_last)
 	return phone_last
 
 func dial(number: String) -> String:
@@ -966,7 +951,7 @@ func dial(number: String) -> String:
 		"00":
 			if count==1 and fear_tier>=1: person=CALLS[9 if fear_tier<3 else 11]
 		_: pass
-	if key=="46" and archive_clue and clue_kitchen and clue_call and clue_tv and not secret_trace:
+	if key=="46" and index>=5 and archive_clue and clue_kitchen and clue_call and clue_tv and not secret_trace:
 		secret_trace=true
 		collect_evidence()
 		phone_identity="Контрольная линия"
@@ -981,6 +966,7 @@ func dial(number: String) -> String:
 		phone_q=[person.q1,person.q2]
 		if person.kind=="dispatcher": clue_call=true
 		phone_identity=person.name
+		phone_case(phone_last)
 		collect_evidence()
 	else:
 		phone_last="Короткие гудки. Линия не отвечает." if count%2==1 else "Долгое шипение. Никто не снял трубку."
@@ -990,6 +976,7 @@ func dial(number: String) -> String:
 
 func hang_up() -> void:
 	phone_off_hook=false
+	call_protection=0.0
 	phone_last_kind=""
 	phone_identity=""
 	phone_last="Трубка на рычаге."
@@ -1033,7 +1020,7 @@ func decide(allow: bool, timed_out: bool=false) -> String:
 		change_fear(7,"Решение не принято")
 	wait_start_fraction=0.85*clampf(event_elapsed/(14.0 if last_kind=="empty" else DEADLINE),0.0,1.0)
 	phase="waiting"
-	countdown=rng.randf_range(BASE_WAIT.x,BASE_WAIT.y)
+	countdown=wait_interval()
 	wait_duration=countdown
 	if fear>=100:
 		phase="panic_pending"
@@ -1059,12 +1046,6 @@ func finish() -> void:
 	elif rescued>0: ending="survive"
 	else: ending="alone"
 
-func toggle_balcony() -> String:
-	balcony_open=not balcony_open
-	if not balcony_open:
-		balcony_due=_interval(48,99)
-		if fear_tier>0: calm("balcony")
-	return "Дверь распахнулась. В лицо ударил холодный ветер." if balcony_open else "Ты прикрыл старую раму. Замок держится плохо."
 
 func window_caption() -> String:
 	if window_stage==0: return "Дождь стекает по стеклу. Двор тих."
@@ -1078,15 +1059,6 @@ func window_caption() -> String:
 		"тьма": return "Все фонари погасли. Из темноты слышен короткий крик."
 		_: return "Под окном стоит фигура. Она не отводит взгляд."
 
-func yard_caption() -> String:
-	match yard_event:
-		"качели": return "Качели раскачиваются всё сильнее, хотя площадка пуста."
-		"фары": return "У припаркованной машины вспыхнули фары."
-		"двойник": return "У гаража стоят две одинаковые тени."
-		"погоня": return "Кто-то мчится вдоль гаражей. За ним скользит тень."
-		"тень над качелями": return "Над пустыми качелями неподвижно зависла тёмная фигура. Это не похоже на человека."
-		"тишина": return "Качели внезапно замерли. Даже дождь кажется тише."
-		_: return "Дом напротив обесточен. Ветер раскачивает пустые качели."
 
 func morning_report() -> Array[String]:
 	var report: Array[String] = []
@@ -1122,6 +1094,10 @@ func restore(data:Dictionary) -> bool:
 	for key in data:
 		if key in ["rng","director_enabled","rng_state"]: continue
 		if allowed.has(key): set(key,data[key])
+	if data.has("clue_balcony"): clue_panel=bool(data.get("clue_balcony",false))
+	if not data.has("game_time_floor"): game_time_floor=1380.0
+	if int(data.get("tv_channel",0))>=4 and not data.has("clue_panel"): tv_channel=maxi(0,int(data.tv_channel)-1)
+	tv_channel=clampi(tv_channel,0,CHANNELS.size()-1)
 	rng.seed=seed_value
 	rng.state=int(data.rng_state)
 	return true
@@ -1130,8 +1106,41 @@ func game_minutes() -> float:
 	var duration:=float(current.get("duration",DEADLINE)) if phase=="incident" else (14.0 if current.get("kind","")=="empty" else DEADLINE)
 	var fraction:=0.85*clampf(event_elapsed/duration,0.0,1.0) if phase in ["visitor","incident"] else lerpf(wait_start_fraction,1.0,1.0-clampf(countdown/maxf(wait_duration,0.01),0,1))
 	var ratio:=0.0 if index<0 else clampf((float(index)+fraction)/float(COUNT),0,1)
-	return 1800.0 if phase=="finished" else 1380.0+ratio*420.0
+	game_time_floor=maxf(game_time_floor,1800.0 if phase=="finished" else 1380.0+ratio*420.0)
+	return game_time_floor
 
 func clock() -> String:
 	var m:=int(game_minutes())%1440
 	return "%02d:%02d" % [m/60,m%60]
+
+func wait_interval()->float:
+	# Three waves: breathe, pressure, late tightening. Decision time is unchanged.
+	var ranges:=[Vector2(28,34),Vector2(23,29),Vector2(19,26)]
+	var v:Vector2=ranges[0 if index<5 else (1 if index<12 else 2)]
+	return rng.randf_range(v.x,v.y)
+
+func add_case(id:String,title:String,body:String,source:String,kind:String,tag:String,image:int=-1)->void:
+	var key:="night_%s_%s"%[str(seed_value),id] if kind=="показание" or kind=="наблюдение" else id
+	case_cards[key]={"title":title,"body":body,"source":source,"type":kind,"tag":tag,"image":image,"seed":seed_value,"time":clock()}
+
+func witness_card()->void:
+	var parts:PackedStringArray=[]
+	for i in range(4):
+		if asked[i]: parts.append(str(current.get(["q1","q2","q3","q4"][i],"")))
+	if parts.is_empty(): return
+	add_case("w_"+str(index),str(current.name) if asked[0] else "Неизвестный посетитель","\n\n".join(parts),"Глазок • "+clock(),"показание","witness",int(current.image))
+
+func phone_case(line:String)->void:
+	if phone_identity.is_empty(): return
+	add_case("phone_"+str(line.hash()),phone_identity,line,"Телефон • "+clock(),"показание","call")
+
+func inspect_panel()->String:
+	if not clue_panel:
+		clue_panel=true
+		collect_evidence()
+		return InvestigationStory.PANEL
+	if index>=5:
+		var doc:Array=InvestigationStory.DOCS[history_document]
+		add_case("history_"+str(history_document),str(doc[0]),str(doc[1]),"Прихожая • папка за щитком","документ","history")
+		return str(doc[1])
+	return "Чуть позже стоит разобрать старую папку за щитком. Талон уже на доске расследования."
