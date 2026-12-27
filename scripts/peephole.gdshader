@@ -6,14 +6,17 @@ uniform float look_time = 0.0;
 uniform float brightness = 1.0;
 uniform float approach = 0.0;
 uniform float scratches = 0.58;
+uniform float incident_motion = 0.0;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void fragment(){
 	vec2 p=(UV-0.5)*vec2(1.7777778,1.0);
 	p.x+=sin(look_time*0.78)*0.006;
 	p.y+=sin(look_time*0.61)*0.005;
+	p.x+=sin(look_time*8.0)*0.009*incident_motion;
+	p.y+=cos(look_time*6.0)*0.005*incident_motion;
 	float r=length(p);
 	float ring=smoothstep(0.464,0.482,r);
-	vec2 warp=p*(0.85+1.05*r*r)/(1.0+approach*0.6);
+	vec2 warp=p*(0.85+1.05*r*r)/(1.0+approach*0.6+0.065*incident_motion*sin(look_time*1.7));
 	vec2 u=clamp(warp/vec2(1.7778,1.0)+0.5,vec2(0.003),vec2(0.997));
 	vec2 at=(cell+u)/grid_size;
 	vec3 c=texture(atlas_tex,at).rgb;
