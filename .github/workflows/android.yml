@@ -17,9 +17,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Install Android SDK
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$sdk"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          manager="$(command -v sdkmanager || true)"
+          if [ -z "$manager" ]; then
+            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" | sort -V | tail -1)"
+          fi
+          test -x "$manager"
+          set +o pipefail
+          yes | "$manager" --sdk_root="$sdk" --licenses >/dev/null
+          set -o pipefail
+          "$manager" --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Install Godot and matching templates
         shell: bash
         run: |
