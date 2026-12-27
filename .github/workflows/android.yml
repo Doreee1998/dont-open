@@ -79,17 +79,17 @@ jobs:
           godot --headless --path . --script tests/test_night.gd
           godot --headless --path . --script tests/test_game.gd
           godot --headless --path . --script tests/test_cinematic.gd
-          godot --headless --path . --script tests/test_investigation.gd
+          godot --headless --path . --script tests/test_return_091.gd
       - name: Export signed debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug Android build/dont-open-alpha-0.9.apk
-          test -s build/dont-open-alpha-0.9.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/dont-open-alpha-0.9.apk
+          godot --headless --path . --export-debug Android build/dont-open-alpha-0.9.1.apk
+          test -s build/dont-open-alpha-0.9.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/dont-open-alpha-0.9.1.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: dont-open-alpha-0.9-apk
-          path: build/dont-open-alpha-0.9.apk
+          name: dont-open-alpha-0.9.1-apk
+          path: build/dont-open-alpha-0.9.1.apk
           if-no-files-found: error
           retention-days: 14
       - name: Stage official SDK signing tool

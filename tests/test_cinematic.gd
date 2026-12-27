@@ -19,20 +19,14 @@ func run() -> void:
 			"rescue": n.rescued=7
 			"survive": n.rescued=3
 			"truth","partial_truth","secret":
-				n.rescued=7 if key=="truth" else 3
-				n.tv_channel=3
-				n.tv_read()
-				n.answer_phone()
-				n.dial("02")
-				n.kitchen_search(n.kitchen_secret)
-				n.clue_hall=true
+				n.rescued=4 if key=="partial_truth" else 7
+				n.threats_refused=4 if key=="partial_truth" else 6
 				if key=="secret":
-					n.dial("46") # Premature attempt must not permanently lock the secret.
-					n.index=6
-					n.tv_channel=4
-					n.tv_read()
+					n.answer_phone()
 					n.dial("46")
-					check(n.secret_trace,"Secret phone line")
+					n.index=6
+					n.dial("46")
+					check(n.secret_trace,"Optional secret phone line")
 			"death":
 				n.phase="visitor"
 				n.current=Night.VISITORS[3].duplicate()
@@ -51,11 +45,7 @@ func run() -> void:
 	n.reset(111)
 	n.fear=90
 	n._sync_fear()
-	n.clue_tv=true
-	n.collect_evidence()
 	var f:int=n.fear
-	for i in range(100): n.collect_evidence()
-	check(n.fear==f,"Repeated clue fear farming")
 	n.calm("mirror")
 	f=n.fear
 	for i in range(100): n.calm("mirror")
@@ -97,8 +87,7 @@ func run() -> void:
 	check(is_equal_approx(float(p.values.music),0.37),"Settings persistence")
 	g.settings_back()
 	check(g.state=="paused","Settings return")
-	g.show_journal()
-	check(g.state=="journal","Journal screen")
+	check(not g.controls.has("journal") and not g.controls.has("board"),"Removed investigative screens")
 	g.state="paused"
 	g.save_checkpoint()
 	g.show_menu()
@@ -112,7 +101,7 @@ func run() -> void:
 		channels[g.night.tv_channel]=true
 		g.night.tv_next()
 	check(channels.size()==6,"Six channels")
-	check(g.voice_map.size()>=27,"Voice mapping")
+	check(g.voice_map.size()>=23,"Voice mapping")
 	check(g.prefs.read_checkpoint().has("night"),"Checkpoint exists")
 	g.prefs.clear_checkpoint()
 	g.queue_free()
@@ -124,5 +113,5 @@ func run() -> void:
 	intro.finish()
 	check(finished[0],"Intro skip")
 	await process_frame
-	print("CINEMATIC: outcomes=",endings.size()," directed events=",directed," collisions=",conflicts," pause, options, save, journal, TV, intro; failures=",failures)
+	print("CINEMATIC: outcomes=",endings.size()," directed events=",directed," collisions=",conflicts," pause, options, save, TV, intro; failures=",failures)
 	quit(1 if failures else 0)

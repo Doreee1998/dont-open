@@ -51,9 +51,6 @@ func _initialize() -> void:
 		prior=[]
 		for v in n.deck:
 			if v.kind not in ["empty","incident"]: prior.append(v.image)
-		n.clue_tv=true
-		n.clue_call=true
-		check(n.kitchen_search(n.kitchen_secret).length()>0 and n.clue_kitchen,"Kitchen secret missing")
 		for i in range(Model.COUNT):
 			n.next_visitor()
 			n.inspect()
@@ -83,7 +80,7 @@ func _initialize() -> void:
 	n.current=Model.VISITORS[3].duplicate()
 	check(n.decide(true)=="death" and n.phase=="dead","Mimic opening must kill")
 	n.reset(79)
-	check(n.phase=="waiting" and n.rescued==0 and not n.clue_call and n.ending=="","Restart didn't reset state")
+	check(n.phase=="waiting" and n.rescued==0 and n.ending=="","Restart didn't reset state")
 	check(n.tv_on and not n.phone_off_hook,"Restart didn't reset media")
 	n.next_visitor()
 	n.phase="visitor"
@@ -106,15 +103,15 @@ func _initialize() -> void:
 	check(n.tv_on and n.tv_channel!=channel,"TV auto-start didn't change channel")
 	n.tv_channel=3
 	n.tv_read()
-	check(n.clue_tv,"News clue")
+	check(n.tv_read().length()>10,"News")
 	n.independent_ring_due=0.1
 	check("ring" in n.advance(0.2,false),"Independent phone call")
 	n.answer_phone()
-	check(n.phone_off_hook and not n.ring_active and n.clue_call,"Ring answer")
+	check(n.phone_off_hook and not n.ring_active,"Ring answer")
 	n.hang_up()
 	check(not n.phone_off_hook,"Hang up")
 	n.answer_phone()
-	check(n.dial("02").length()>0 and n.clue_call,"Dial emergency")
+	check(n.dial("02").length()>0,"Dial emergency")
 	n.hang_up()
 	n.ring_cooldown=0
 	n.phase="waiting"
@@ -140,10 +137,9 @@ func _initialize() -> void:
 	n.kitchen_light_due=0.1
 	check("kitchen_flicker" in n.advance(0.2,false,true),"No kitchen flicker")
 	check("kitchen_dark" in n.advance(2.5,false,true) and not n.kitchen_light_on,"Light didn't go out")
-	check(not n.clue_kitchen and n.kitchen_search(n.kitchen_secret).begins_with("В темноте"),"Dark secret readable")
+	check(n.kitchen_search(0).begins_with("В темноте"),"Dark kitchen readable")
 	check(n.kitchen_switch(),"Light switch didn't restore")
-	n.kitchen_search(n.kitchen_secret)
-	check(n.clue_kitchen,"Secret not collected")
+	check(n.kitchen_search(0).contains("Кружка"),"Kitchen ambience")
 	# Simulate ordinary full-length nights at one-second intervals.
 	var max_calls:=0
 	var min_gap:=9999.0
@@ -176,14 +172,14 @@ func _initialize() -> void:
 		total_seconds+=n.elapsed
 	check(min_gap>=115.0,"Phone cooldown too short")
 	print("Phone pacing: max=",max_calls," min gap=",min_gap," average=",float(total_calls)/150.0," night average seconds=",total_seconds/150.0)
-	check(total_seconds/150.0>=780 and total_seconds/150.0<=960,"Average night not within target")
+	check(total_seconds/150.0>=650 and total_seconds/150.0<=960,"Average night not within target")
 	n.director_enabled=false
 	# Fear and consequences are based on choices, not monster appearance.
 	n.reset(44)
 	var person:Dictionary=Model.VISITORS[0].duplicate()
 	n.phase="visitor"
 	n.current=person
-	check(n.decide(false)=="human_rejected" and n.fear==16 and n.loss_stage==1,"Wrong refusal fear")
+	check(n.decide(false)=="human_rejected" and n.fear==13 and n.loss_stage==1,"Wrong refusal fear")
 	var order:Array[String]=[]
 	for i in range(45):
 		for event in n.advance(0.2,false):
@@ -209,7 +205,7 @@ func _initialize() -> void:
 	n.decide(false,true)
 	check(n.fear==7,"Empty knock timeout penalized")
 	n.reset(47)
-	n.fear=84
+	n.fear=87
 	n.phase="visitor"
 	n.current=person
 	n.decide(false)
@@ -228,7 +224,7 @@ func _initialize() -> void:
 	n.fear=40
 	n._sync_fear()
 	n.mirror_due=0.1
-	check("mirror_shadow" in n.advance(0.2,false,false,false,true) and n.clue_mirror and not n.mirror_text.is_empty(),"Mirror writing missing")
+	check("mirror_shadow" in n.advance(0.2,false,false,false,true) and not n.mirror_text.is_empty(),"Mirror writing missing")
 	check(n.wipe_mirror().length()>0 and n.mirror_left==0,"Cannot wipe writing")
 	n.fear=40
 	n._sync_fear()
@@ -254,7 +250,7 @@ func _initialize() -> void:
 	n.window_stage=0
 	n.window_due=0.1
 	check("window_1" in n.advance(0.2,false,true,true,false),"Lamp flicker missing")
-	check("window_2" in n.advance(5.1,false,true,true,false) and n.clue_window,"Window chase missing")
+	check("window_2" in n.advance(5.1,false,true,true,false),"Window chase missing")
 	check("window_3" in n.advance(3.6,false,true,true,false),"Window chase follow-up missing")
 	check("window_0" in n.advance(3.1,false,true,true,false),"Window never clears")
 	n.tv_on=true
@@ -301,19 +297,10 @@ func _initialize() -> void:
 	n.rejected=3
 	n.finish()
 	check(n.ending=="survive" and n.morning_report()[1].contains("3") and n.morning_report()[1].contains("4"),"Partial report")
-	n.clue_tv=true
-	n.clue_call=true
-	n.clue_hall=true
-	n.clue_panel=true
+	n.threats_refused=4
 	n.finish()
 	check(n.ending=="partial_truth","Partial truth")
 	n.reset(119)
-	check(not n.clue_panel,"Panel hidden before inspection")
-	n.inspect_panel()
-	check(n.clue_panel and n.case_cards.has("panel"),"Panel clue collected")
-	n.index=6
-	n.inspect_panel()
-	check(n.case_cards.has("history_"+str(n.history_document)),"History document discovered")
 	n.fear=95
 	n._sync_fear()
 	var seen_window:Dictionary={}

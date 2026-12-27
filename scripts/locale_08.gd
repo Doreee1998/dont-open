@@ -4,7 +4,7 @@ const RU={
 "menu.new":"НОВАЯ ИГРА","menu.continue":"ПРОДОЛЖИТЬ","menu.settings":"НАСТРОЙКИ",
 "menu.rules":"УПРАВЛЕНИЕ И ПРАВИЛА","menu.endings":"ОТКРЫТЫЕ КОНЦОВКИ","menu.about":"ОБ ИГРЕ",
 "menu.back":"НАЗАД","menu.pause":"ПАУЗА","pause.resume":"ПРОДОЛЖИТЬ",
-"pause.save":"СОХРАНИТЬ И В МЕНЮ","journal.title":"ЖУРНАЛ УЛИК","settings.audio":"ЗВУК",
+"pause.save":"СОХРАНИТЬ И В МЕНЮ","settings.audio":"ЗВУК",
 "settings.language":"ЯЗЫК","settings.access":"ДОСТУПНОСТЬ","room.hall":"ПРИХОЖАЯ","room.living":"ГОСТИНАЯ",
 "room.phone":"СПАЛЬНЯ","room.kitchen":"КУХНЯ","room.bath":"ВАННАЯ",
 "action.look":"ПОСМОТРЕТЬ В ГЛАЗОК","action.open":"ОТКРЫТЬ ДВЕРЬ","action.reject":"НЕ ОТКРЫВАТЬ"

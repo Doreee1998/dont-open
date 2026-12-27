@@ -22,11 +22,11 @@ func unlock(key:String) -> void:
 	save()
 func read_checkpoint() -> Dictionary:
 	var cfg:=ConfigFile.new()
-	if cfg.load(CHECKPOINT)==OK and cfg.get_value("save","format",0) in [8,9]: return cfg.get_value("save","run",{})
+	if cfg.load(CHECKPOINT)==OK and cfg.get_value("save","format",0) in [8,9,10]: return cfg.get_value("save","run",{})
 	return {}
 func write_checkpoint(data:Dictionary) -> void:
 	var cfg:=ConfigFile.new()
-	cfg.set_value("save","format",9)
+	cfg.set_value("save","format",10)
 	cfg.set_value("save","run",data)
 	cfg.save(CHECKPOINT)
 func clear_checkpoint() -> void:
