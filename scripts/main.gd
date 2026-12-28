@@ -136,7 +136,7 @@ var sfx_enabled := true
 
 func _ready() -> void:
 	prefs.load_all()
-	Locale.install()
+	Locale.install(prefs.values.language)
 	setup_buses()
 	visitors_a=load("res://assets/visitors_a.webp") if ResourceLoader.exists("res://assets/visitors_a.webp") else ATLAS
 	visitors_b=load("res://assets/visitors_b.webp") if ResourceLoader.exists("res://assets/visitors_b.webp") else ATLAS
@@ -238,7 +238,7 @@ func label(parent: Node, box: Rect2, value: String, font_size: int, color: Color
 	var item := Label.new()
 	item.position=box.position
 	item.size=box.size
-	item.text=value
+	set_display(item,value)
 	item.add_theme_font_size_override("font_size",font_size)
 	item.add_theme_color_override("font_color",color)
 	item.add_theme_color_override("font_shadow_color",Color(0,0,0,0.85))
@@ -274,7 +274,8 @@ func button(parent: Node, box: Rect2, title: String, callback: Callable, accent:
 	var b:=Button.new()
 	b.position=box.position
 	b.size=box.size
-	b.text=title
+	b.clip_text=true
+	set_display(b,title)
 	b.add_theme_font_size_override("font_size",20)
 	b.add_theme_color_override("font_color",INK)
 	b.add_theme_color_override("font_hover_color",Color.WHITE)
@@ -301,7 +302,7 @@ func make_hud() -> void:
 	time_label=label(hud,Rect2(550,5,180,60),"23:00",40,INK,true)
 	alert_label=label(hud,Rect2(780,8,330,33),"",16,GOLD)
 	timer_label=label(hud,Rect2(780,40,330,25),"",17,MUTED)
-	controls.mute=button(hud,Rect2(1140,14,118,48),tr("menu.pause"),show_pause)
+	controls.mute=button(hud,Rect2(1140,14,118,48),Locale.source("menu.pause"),show_pause)
 	fear_reason_label=label(hud,Rect2(335,76,270,42),"",15,GOLD,true)
 	fear_reason_label.hide()
 	phone_hint=label(hud,Rect2(925,89,325,47),"",18,GOLD,true)
@@ -319,7 +320,7 @@ func make_hud() -> void:
 	action_panel.size=Vector2(1248,63)
 	action_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hud.add_child(action_panel)
-	controls.inspect=button(action_panel,Rect2(364,0,520,62),tr("action.look"),look)
+	controls.inspect=button(action_panel,Rect2(364,0,520,62),Locale.source("action.look"),look)
 	controls.tv=button(action_panel,Rect2(0,0,410,62),"СМОТРЕТЬ ТЕЛЕВИЗОР",watch_tv)
 	controls.tv_power=button(action_panel,Rect2(419,0,410,62),"ВЫКЛЮЧИТЬ",toggle_tv)
 	controls.tv_channel=button(action_panel,Rect2(838,0,410,62),"СМЕНИТЬ КАНАЛ",next_channel)
@@ -336,8 +337,8 @@ func make_hud() -> void:
 	controls.q2=button(action_panel,Rect2(156,0,217,62),"ЧТО СЛУЧИЛОСЬ?",func(): ask(1))
 	controls.q3=button(action_panel,Rect2(381,0,208,62),"ПОЧЕМУ КО МНЕ?",func(): ask(2))
 	controls.q4=button(action_panel,Rect2(597,0,198,62),"ЧТО ПУГАЕТ?",func(): ask(3))
-	controls.reject=button(action_panel,Rect2(803,0,215,62),tr("action.reject"),func(): decide(false))
-	controls.open=button(action_panel,Rect2(1026,0,222,62),tr("action.open"),func(): decide(true),true)
+	controls.reject=button(action_panel,Rect2(803,0,215,62),Locale.source("action.reject"),func(): decide(false))
+	controls.open=button(action_panel,Rect2(1026,0,222,62),Locale.source("action.open"),func(): decide(true),true)
 	controls.kitchen_light=button(action_panel,Rect2(0,0,302,62),"СВЕТ",switch_kitchen)
 	controls.kitchen_cup=button(action_panel,Rect2(314,0,302,62),"КРУЖКА",func(): inspect_kitchen(0))
 	controls.kitchen_sink=button(action_panel,Rect2(628,0,302,62),"РАКОВИНА",func(): inspect_kitchen(1))
@@ -418,15 +419,15 @@ OPEN",73,INK)
 	var c:=prefs.read_checkpoint()
 	var resume_available:=not c.is_empty()
 	if resume_available:
-		button(overlay,Rect2(57,329,596,60),tr("menu.continue"),continue_game,true)
-		button(overlay,Rect2(57,397,596,55),tr("menu.new"),start)
+		button(overlay,Rect2(57,329,596,60),Locale.source("menu.continue"),continue_game,true)
+		button(overlay,Rect2(57,397,596,55),Locale.source("menu.new"),start)
 	else:
-		button(overlay,Rect2(57,352,596,72),tr("menu.new"),start,true)
-	button(overlay,Rect2(57,465,290,58),tr("menu.settings"),func(): open_settings("menu"))
-	button(overlay,Rect2(363,465,290,58),tr("menu.rules"),show_rules).add_theme_font_size_override("font_size",17)
-	button(overlay,Rect2(57,531,290,58),tr("menu.endings"),show_endings).add_theme_font_size_override("font_size",17)
-	button(overlay,Rect2(363,531,290,58),tr("menu.about"),show_about)
-	label(overlay,Rect2(57,614,596,60),"Alpha 0.9.1   •   Наушники рекомендуются
+		button(overlay,Rect2(57,352,596,72),Locale.source("menu.new"),start,true)
+	button(overlay,Rect2(57,465,290,58),Locale.source("menu.settings"),func(): open_settings("menu"))
+	button(overlay,Rect2(363,465,290,58),Locale.source("menu.rules"),show_rules).add_theme_font_size_override("font_size",17)
+	button(overlay,Rect2(57,531,290,58),Locale.source("menu.endings"),show_endings).add_theme_font_size_override("font_size",17)
+	button(overlay,Rect2(363,531,290,58),Locale.source("menu.about"),show_about)
+	label(overlay,Rect2(57,614,596,60),"Alpha 0.9.2   •   Наушники рекомендуются
 Содержит тревожные сцены и резкие звуки.",16,MUTED)
 
 func summary_screen(title:String, from_menu:bool=true) -> void:
@@ -434,11 +435,11 @@ func summary_screen(title:String, from_menu:bool=true) -> void:
 	rect_color(overlay,Rect2(0,0,W,H),Color(0.012,0.016,0.015,0.91))
 	panel(overlay,Rect2(83,36,1114,645),Color(0.027,0.031,0.028,0.98))
 	label(overlay,Rect2(112,48,1056,57),title,31,INK)
-	if from_menu: button(overlay,Rect2(984,603,177,52),tr("menu.back"),show_menu)
+	if from_menu: button(overlay,Rect2(984,603,177,52),Locale.source("menu.back"),show_menu)
 
 func show_rules() -> void:
 	state="menu_panel"
-	summary_screen(tr("menu.rules"))
+	summary_screen(Locale.source("menu.rules"))
 	label(overlay,Rect2(125,123,1030,449),"• До утра оставайся в квартире. Стучат люди и двойники.
 • Посмотри в глазок, прислушайся, поговори. Открывать или нет — решаешь ты.
 • Не верь только лицу или голосу. В разговоре могут обнаружиться несостыковки.
@@ -458,11 +459,11 @@ func show_about() -> void:
 Никогда не полагайся лишь на лицо за дверью.
 
 История, персонажи и стилизованные телепередачи вымышлены.
-Alpha 0.9.1 • Работает офлайн.",26,INK)
+Alpha 0.9.2 • Работает офлайн.",26,INK)
 
 func show_endings() -> void:
 	state="menu_panel"
-	summary_screen(tr("menu.endings"))
+	summary_screen(Locale.source("menu.endings"))
 	for i in range(Story.ENDINGS.keys().size()):
 		var key:String=Story.ENDINGS.keys()[i]
 		var unlocked:=prefs.endings.has(key)
@@ -477,11 +478,11 @@ func show_pause() -> void:
 	state="paused"
 	hud.hide()
 	suspend_audio(true)
-	summary_screen(tr("menu.pause"),false)
+	summary_screen(Locale.source("menu.pause"),false)
 	label(overlay,Rect2(125,127,1030,65),"Ночь остановлена  •  "+night.clock(),25,GOLD,true)
-	button(overlay,Rect2(365,228,550,70),tr("pause.resume"),resume_pause,true)
-	button(overlay,Rect2(365,309,550,63),tr("menu.settings"),func(): open_settings("paused"))
-	button(overlay,Rect2(365,390,550,63),tr("pause.save"),func(): save_checkpoint(); show_menu())
+	button(overlay,Rect2(365,228,550,70),Locale.source("pause.resume"),resume_pause,true)
+	button(overlay,Rect2(365,309,550,63),Locale.source("menu.settings"),func(): open_settings("paused"))
+	button(overlay,Rect2(365,390,550,63),Locale.source("pause.save"),func(): save_checkpoint(); show_menu())
 	label(overlay,Rect2(200,564,880,45),"Текущее состояние ночи сохраняется локально.",18,MUTED,true)
 
 func resume_pause() -> void:
@@ -517,7 +518,7 @@ func setting_slider(key:String, title:String, y:float, minv:float=0,maxv:float=1
 	var amount:=label(overlay,Rect2(1018,y,126,52),str(int(bar.value)) if key=="text_size" else "%d%%"%roundi(bar.value*100),21,GOLD,true)
 	bar.value_changed.connect(func(value:float):
 		prefs.values[key]=int(value) if key=="text_size" else value
-		amount.text=str(int(value)) if key=="text_size" else "%d%%"%roundi(value*100)
+		set_display(amount,str(int(value)) if key=="text_size" else "%d%%"%roundi(value*100))
 		apply_preferences()
 		prefs.save()
 	)
@@ -533,11 +534,11 @@ func setting_check(key:String,title:String,y:float)->void:
 
 func render_settings() -> void:
 	state="settings"
-	summary_screen(tr("menu.settings"),false)
+	summary_screen(Locale.source("menu.settings"),false)
 	var tabs:=["settings.audio","settings.language","settings.access"]
 	for i in range(3):
 		var idx:=i
-		button(overlay,Rect2(142+i*336,111,320,51),tr(tabs[i]),func(): settings_tab=idx; render_settings(),idx==settings_tab)
+		button(overlay,Rect2(142+i*336,111,320,51),Locale.source(tabs[i]),func(): settings_tab=idx; render_settings(),idx==settings_tab)
 	match settings_tab:
 		0:
 			setting_slider("master","Общая громкость",181)
@@ -546,8 +547,10 @@ func render_settings() -> void:
 			setting_slider("ambient","Окружение",391)
 			setting_slider("sfx","Эффекты",461)
 		1:
-			label(overlay,Rect2(142,204,1000,140),"Русский  •  выбран
-Другие языки появятся после готовой локализации.",26,INK,true)
+			label(overlay,Rect2(142,193,1000,55),"Язык игры",26,INK,true)
+			button(overlay,Rect2(270,276,350,70),"Русский",func(): choose_language("ru"),prefs.values.language=="ru")
+			button(overlay,Rect2(660,276,350,70),"English",func(): choose_language("en"),prefs.values.language=="en")
+			label(overlay,Rect2(170,382,940,104),"Русская озвучка сохранена. Субтитры и интерфейс меняются сразу.",24,MUTED,true)
 		2:
 			setting_check("subtitles","Субтитры озвученных реплик",177)
 			setting_check("captions","Расширенные звуковые подсказки",243)
@@ -555,7 +558,7 @@ func render_settings() -> void:
 			setting_slider("opacity","Непрозрачность панели",372,.55,1,.05)
 			setting_check("contrast","Повышенный контраст",431)
 			setting_check("reduced","Меньше вспышек, движения и резких звуков",497)
-	button(overlay,Rect2(963,605,181,53),tr("menu.back"),settings_back)
+	button(overlay,Rect2(963,605,181,53),Locale.source("menu.back"),settings_back)
 
 func save_checkpoint() -> void:
 	if state not in ["playing","paused"] or night.phase not in ["waiting","visitor","incident"]: return
@@ -660,12 +663,12 @@ func start() -> void:
 func set_message(value:String,speaker:String="") -> void:
 	if event_context and subtitle_hold>0.0 and (speaker.is_empty() or speech_player.playing): return
 	if speaker.is_empty() and is_instance_valid(speech_player): speech_player.stop()
-	message.text=value
-	sub_speaker.text=speaker
+	set_display(message,value)
+	set_display(sub_speaker,speaker)
 	message.position.y=7 if speaker.is_empty() else 25
 	message.size.y=94 if speaker.is_empty() else 77
 	message_panel.show()
-	subtitle_hold=clampf(float(value.length())/18.0+1.4,2.3,12.0) if not speaker.is_empty() else 0.0
+	subtitle_hold=clampf(float(maxi(value.length(),Locale.t(value).length()))/18.0+1.4,2.3,12.0) if not speaker.is_empty() else 0.0
 	if not speaker.is_empty():
 		play_voice(value)
 		if speech_player.playing and not prefs.values.subtitles:
@@ -793,12 +796,12 @@ func update_crt() -> void:
 		tv_mat.set_shader_parameter("channel",2 if night.tv_fault_left>0 else night.tv_channel)
 		tv_mat.set_shader_parameter("news_frame",NightModel.NEWS_FRAMES[night.news_index])
 		match night.tv_channel:
-			0: tv_caption.text="НОВОСТИ  •  ПРЯМОЙ ЭФИР"
-			1: tv_caption.text="АРХИВ  •  1978"
-			2: tv_caption.text=""
-			3: tv_caption.text="ЭКСТРЕННОЕ СООБЩЕНИЕ"
-			4: tv_caption.text="АРХИВ • 1978"
-			5: tv_caption.text="ПРОГНОЗ ПОГОДЫ"
+			0: set_display(tv_caption,"НОВОСТИ  •  ПРЯМОЙ ЭФИР")
+			1: set_display(tv_caption,"АРХИВ  •  1978")
+			2: set_display(tv_caption,"")
+			3: set_display(tv_caption,"ЭКСТРЕННОЕ СООБЩЕНИЕ")
+			4: set_display(tv_caption,"АРХИВ • 1978")
+			5: set_display(tv_caption,"ПРОГНОЗ ПОГОДЫ")
 
 func go(next_room:int) -> void:
 	if state!="playing" or night.phase=="panic_pending" or next_room<0 or next_room>4: return
@@ -1021,7 +1024,7 @@ func close_phone_panel() -> void:
 func show_keypad() -> void:
 	if state!="playing" or room!=2 or not night.phone_off_hook: return
 	phone_panel_mode="dial"
-	phone_panel_title.text="НАБРАТЬ НОМЕР"
+	set_display(phone_panel_title,"НАБРАТЬ НОМЕР")
 	phone_digits=""
 	update_digits()
 	phone_digits_label.size=Vector2(556,56)
@@ -1030,7 +1033,7 @@ func show_keypad() -> void:
 	set_scene(83,false)
 
 func update_digits() -> void:
-	phone_digits_label.text=phone_digits if not phone_digits.is_empty() else "— —"
+	set_display(phone_digits_label,phone_digits if not phone_digits.is_empty() else "— —")
 
 func add_digit(digit:String) -> void:
 	if phone_digits.length()>=2: return
@@ -1051,12 +1054,11 @@ func show_phone_log() -> void:
 		close_phone_panel()
 		return
 	phone_panel_mode="log"
-	phone_panel_title.text="ЖУРНАЛ • ПРОПУЩЕНО %d"%night.missed_calls
+	set_display(phone_panel_title,"ЖУРНАЛ • ПРОПУЩЕНО %d"%night.missed_calls)
 	for b in keypad_buttons: b.hide()
 	phone_digits_label.size=Vector2(556,275)
 	var rows:Array=night.phone_history.slice(maxi(0,night.phone_history.size()-7))
-	phone_digits_label.text="Звонков пока нет." if rows.is_empty() else "
-".join(rows)
+	set_display(phone_digits_label,"Звонков пока нет." if rows.is_empty() else "\n".join(rows))
 	phone_panel.show()
 
 func decide(allow:bool) -> void:
@@ -1159,12 +1161,12 @@ func next_broadcast() -> void:
 	if broadcast_page>=broadcast_lines.size():
 		show_results()
 		return
-	broadcast_text.text=broadcast_lines[broadcast_page]
-	broadcast_next.text="СЛЕДУЮЩИЙ СЮЖЕТ"
+	set_display(broadcast_text,broadcast_lines[broadcast_page])
+	set_display(broadcast_next,"СЛЕДУЮЩИЙ СЮЖЕТ")
 	if broadcast_page==0:
 		music_target=-60.0
 		play_voice(broadcast_lines[0])
-	broadcast_title.text="МЕСТНЫЕ НОВОСТИ  •  06:0"+str(int(broadcast_page==2))
+	set_display(broadcast_title,"МЕСТНЫЕ НОВОСТИ  •  06:0"+str(int(broadcast_page==2)))
 	tv_mat.set_shader_parameter("news_frame",[3,0,3][broadcast_page])
 
 func show_results() -> void:
@@ -1208,7 +1210,7 @@ func show_results() -> void:
 		"alone":
 			heading="РАССВЕТ • ОДИНОЧЕСТВО"
 			detail="Ты остался один. Никто из посетителей не получил помощи."
-	label(overlay,Rect2(75,45,1130,36),"DON'T OPEN  /  ALPHA 0.9.1",19,MUTED,true)
+	label(overlay,Rect2(75,45,1130,36),"DON'T OPEN  /  ALPHA 0.9.2",19,MUTED,true)
 	label(overlay,Rect2(65,88,1150,85),heading,44,Color("#cc8d85") if night.ending in ["death","panic"] else GOLD,true)
 	label(overlay,Rect2(144,176,992,96),detail,26,INK,true)
 	label(overlay,Rect2(90,272,1100,50),"Спасено: %d / 7  •  Потеряно: %d" % [night.rescued,night.rejected],25,MUTED,true)
@@ -1222,53 +1224,53 @@ func show_results() -> void:
 
 func refresh() -> void:
 	if state!="playing": return
-	room_label.text=("ГЛАЗОК" if looking else ["ПРИХОЖАЯ","ГОСТИНАЯ","СПАЛЬНЯ","КУХНЯ","ВАННАЯ"][room])
-	progress_label.text="Спасено: %d" % night.rescued
-	fear_label.text="СТРАХ %d%%"%night.fear
+	set_display(room_label,("ГЛАЗОК" if looking else ["ПРИХОЖАЯ","ГОСТИНАЯ","СПАЛЬНЯ","КУХНЯ","ВАННАЯ"][room]))
+	set_display(progress_label,"Спасено: %d" % night.rescued)
+	set_display(fear_label,"СТРАХ %d%%"%night.fear)
 	if fear_seen!=night.fear_revision:
 		fear_seen=night.fear_revision
-		fear_reason_label.text=("%+d%%  "%night.fear_change)+night.fear_reason
+		set_display(fear_reason_label,("%+d%%  "%night.fear_change)+night.fear_reason)
 		fear_reason_label.show()
 		fear_notice_left=4.5
 	fear_fill.size.x=182.0*float(night.fear)/100.0
 	fear_fill.color=Color("#b94c3c") if night.fear>=75 else (Color("#b88751") if night.fear>=25 else Color("#76806a"))
-	time_label.text=night.clock()
-	alert_label.text="СТУК У ДВЕРИ" if night.phase=="visitor" else ("ШУМ В ПОДЪЕЗДЕ" if night.phase=="incident" else "КВАРТИРА ЗАПЕРТА")
-	timer_label.text="Посетитель ждёт: %02d сек." % int(ceil(night.countdown)) if night.phase=="visitor" else ("Событие за дверью: %02d сек." % int(ceil(night.countdown)) if night.phase=="incident" else "До рассвета ещё есть время")
+	set_display(time_label,night.clock())
+	set_display(alert_label,"СТУК У ДВЕРИ" if night.phase=="visitor" else ("ШУМ В ПОДЪЕЗДЕ" if night.phase=="incident" else "КВАРТИРА ЗАПЕРТА"))
+	set_display(timer_label,"Посетитель ждёт: %02d сек." % int(ceil(night.countdown)) if night.phase=="visitor" else ("Событие за дверью: %02d сек." % int(ceil(night.countdown)) if night.phase=="incident" else "До рассвета ещё есть время"))
 	anomaly_label.visible=night.hint_left>0 and not looking and night.phase!="panic_pending"
-	anomaly_label.text=night.anomaly_hint
+	set_display(anomaly_label,night.anomaly_hint)
 	phone_hint.visible=night.ring_active
-	phone_hint.text="ТЕЛЕФОН ЗВОНИТ  %02d" % maxi(0,int(ceil(night.ring_left)))
+	set_display(phone_hint,"ТЕЛЕФОН ЗВОНИТ  %02d" % maxi(0,int(ceil(night.ring_left))))
 	tv_status.visible=room==1
-	tv_status.text=("ТЕЛЕВИЗОР  /  "+NightModel.CHANNELS[night.tv_channel]) if night.tv_on else "ТЕЛЕВИЗОР  /  ВЫКЛЮЧЕН"
-	if night.tv_fault_left>0: tv_status.text="ТЕЛЕВИЗОР  /  СБОЙ СИГНАЛА"
-	nav_buttons[0].text="НАЗАД" if looking else "ПРИХОЖАЯ"
+	set_display(tv_status,("ТЕЛЕВИЗОР  /  "+NightModel.CHANNELS[night.tv_channel]) if night.tv_on else "ТЕЛЕВИЗОР  /  ВЫКЛЮЧЕН")
+	if night.tv_fault_left>0: set_display(tv_status,"ТЕЛЕВИЗОР  /  СБОЙ СИГНАЛА")
+	set_display(nav_buttons[0],"НАЗАД" if looking else "ПРИХОЖАЯ")
 	nav_buttons[0].disabled=room==0 and not looking
 	nav_buttons[1].disabled=room==1
-	nav_buttons[1].text="ГОСТИНАЯ  •  ТВ" if night.tv_on else "ГОСТИНАЯ"
+	set_display(nav_buttons[1],"ГОСТИНАЯ  •  ТВ" if night.tv_on else "ГОСТИНАЯ")
 	nav_buttons[2].disabled=room==2
-	nav_buttons[2].text="ТЕЛЕФОН ЗВОНИТ !" if night.ring_active else "ТЕЛЕФОН"
+	set_display(nav_buttons[2],"ТЕЛЕФОН ЗВОНИТ !" if night.ring_active else "ТЕЛЕФОН")
 	nav_buttons[3].disabled=room==3 and kitchen_focus<0
-	nav_buttons[3].text="НАЗАД" if room==3 and kitchen_focus>=0 else "КУХНЯ"
+	set_display(nav_buttons[3],"НАЗАД" if room==3 and kitchen_focus>=0 else "КУХНЯ")
 	nav_buttons[4].disabled=room==4 and bath_focus<0
-	nav_buttons[4].text="НАЗАД" if room==4 and bath_focus>=0 else ("ВАННАЯ • ШУМ" if night.bath_tap>0 or night.mirror_left>0 else "ВАННАЯ")
+	set_display(nav_buttons[4],"НАЗАД" if room==4 and bath_focus>=0 else ("ВАННАЯ • ШУМ" if night.bath_tap>0 or night.mirror_left>0 else "ВАННАЯ"))
 	controls.bath_mirror.visible=room==4
 	controls.bath_tub.visible=room==4
-	controls.bath_mirror.text="ОТВЕСТИ ВЗГЛЯД" if bath_focus==0 else "ЗЕРКАЛО"
-	controls.bath_tub.text="НАЗАД" if bath_focus==1 else "ВАННА"
+	set_display(controls.bath_mirror,"ОТВЕСТИ ВЗГЛЯД" if bath_focus==0 else "ЗЕРКАЛО")
+	set_display(controls.bath_tub,"НАЗАД" if bath_focus==1 else "ВАННА")
 	controls.bath_tap.visible=room==4
-	controls.bath_tap.text="НАЗАД" if bath_focus==2 else "КРАН"
+	set_display(controls.bath_tap,"НАЗАД" if bath_focus==2 else "КРАН")
 	controls.bath_action.visible=room==4 and bath_focus in [0,2]
-	controls.bath_action.text="СТЕРЕТЬ НАДПИСЬ" if bath_focus==0 else ("ЗАКРЫТЬ КРАН" if night.bath_tap>0 else "ОТКРЫТЬ КРАН")
+	set_display(controls.bath_action,"СТЕРЕТЬ НАДПИСЬ" if bath_focus==0 else ("ЗАКРЫТЬ КРАН" if night.bath_tap>0 else "ОТКРЫТЬ КРАН"))
 	controls.bath_action.disabled=bath_focus==0 and night.mirror_left<=0
 	controls.kitchen_tap.visible=room==3 and night.kitchen_tap
 	controls.kitchen_tap.disabled=night.phase=="panic_pending"
 	controls.inspect.visible=room==0 and not looking
 	for key in ["kitchen_light","kitchen_cup","kitchen_sink","kitchen_window"]: controls[key].visible=room==3
-	controls.kitchen_light.text="ВЫКЛЮЧИТЬ СВЕТ" if night.kitchen_light_on else "ВКЛЮЧИТЬ СВЕТ"
-	controls.kitchen_cup.text="НАЗАД" if kitchen_focus==0 else "КРУЖКА"
-	controls.kitchen_sink.text="НАЗАД" if kitchen_focus==1 else "РАКОВИНА"
-	controls.kitchen_window.text="НАЗАД" if kitchen_focus==2 else "ОКНО"
+	set_display(controls.kitchen_light,"ВЫКЛЮЧИТЬ СВЕТ" if night.kitchen_light_on else "ВКЛЮЧИТЬ СВЕТ")
+	set_display(controls.kitchen_cup,"НАЗАД" if kitchen_focus==0 else "КРУЖКА")
+	set_display(controls.kitchen_sink,"НАЗАД" if kitchen_focus==1 else "РАКОВИНА")
+	set_display(controls.kitchen_window,"НАЗАД" if kitchen_focus==2 else "ОКНО")
 	for key in ["tv","tv_power","tv_channel","clock_spot"]: controls[key].visible=room==1 and not tv_focus
 	wall_clock.visible=room==1 and not tv_focus
 	wall_clock.minutes=night.game_minutes()
@@ -1276,33 +1278,33 @@ func refresh() -> void:
 	wall_clock.queue_redraw()
 	tv_body.visible=room==1 and tv_focus
 	controls.body_channel.disabled=not night.tv_on or night.tv_fault_left>0 or tune_left>0
-	controls.body_power_label.text="ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ"
+	set_display(controls.body_power_label,"ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ")
 	var tall:=message.text.length()>170 or int(prefs.values.text_size)>24
 	message_panel.size.y=141 if tall else 104
 	message_panel.position.y=(649 if tv_focus else 577)-message_panel.size.y
 	message.size.y=message_panel.size.y-message.position.y-7
 	message.add_theme_font_size_override("font_size",mini(int(prefs.values.text_size),22) if message.text.length()>205 else (mini(int(prefs.values.text_size),24) if tv_focus else int(prefs.values.text_size)))
-	controls.tv.text="НАЗАД ОТ ТЕЛЕВИЗОРА" if tv_focus else "СМОТРЕТЬ ТЕЛЕВИЗОР"
-	controls.tv_power.text="ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ"
+	set_display(controls.tv,"НАЗАД ОТ ТЕЛЕВИЗОРА" if tv_focus else "СМОТРЕТЬ ТЕЛЕВИЗОР")
+	set_display(controls.tv_power,"ВЫКЛЮЧИТЬ" if night.tv_on else "ВКЛЮЧИТЬ")
 	controls.tv_channel.disabled=not night.tv_on or night.tv_fault_left>0 or tune_left>0
 	for key in ["phone","phone_q1","phone_q2","dial_help","phone_log"]: controls[key].visible=room==2
-	controls.phone.text="ПОЛОЖИТЬ ТРУБКУ" if night.phone_off_hook else "СНЯТЬ ТРУБКУ"
+	set_display(controls.phone,"ПОЛОЖИТЬ ТРУБКУ" if night.phone_off_hook else "СНЯТЬ ТРУБКУ")
 	controls.dial_help.disabled=not night.phone_off_hook
 	controls.phone_q1.disabled=not night.phone_off_hook or night.phone_q[0]==""
 	controls.phone_q2.disabled=not night.phone_off_hook or night.phone_q[1]==""
-	controls.phone_q1.text="КТО ЭТО? •" if night.phone_questions[0] else "КТО ЭТО?"
-	controls.phone_q2.text="ЧТО СЛУЧИЛОСЬ? •" if night.phone_questions[1] else "ЧТО СЛУЧИЛОСЬ?"
+	set_display(controls.phone_q1,"КТО ЭТО? •" if night.phone_questions[0] else "КТО ЭТО?")
+	set_display(controls.phone_q2,"ЧТО СЛУЧИЛОСЬ? •" if night.phone_questions[1] else "ЧТО СЛУЧИЛОСЬ?")
 	for key in ["q1","q2","q3","q4","reject","open"]: controls[key].visible=looking and night.phase=="visitor"
 	# Revisiting a response is possible; it never changes what was said.
-	controls.q1.text="КТО ВЫ?  •" if night.asked[0] else "КТО ВЫ?"
-	controls.q2.text="ЧТО СЛУЧИЛОСЬ?  •" if night.asked[1] else "ЧТО СЛУЧИЛОСЬ?"
-	controls.q3.text="ПОЧЕМУ КО МНЕ?  •" if night.asked[2] else "ПОЧЕМУ КО МНЕ?"
-	controls.q4.text="ЧТО ПУГАЕТ?  •" if night.asked[3] else "ЧТО ПУГАЕТ?"
-	controls.mute.text=tr("menu.pause")
+	set_display(controls.q1,"КТО ВЫ?  •" if night.asked[0] else "КТО ВЫ?")
+	set_display(controls.q2,"ЧТО СЛУЧИЛОСЬ?  •" if night.asked[1] else "ЧТО СЛУЧИЛОСЬ?")
+	set_display(controls.q3,"ПОЧЕМУ КО МНЕ?  •" if night.asked[2] else "ПОЧЕМУ КО МНЕ?")
+	set_display(controls.q4,"ЧТО ПУГАЕТ?  •" if night.asked[3] else "ЧТО ПУГАЕТ?")
+	set_display(controls.mute,Locale.source("menu.pause"))
 	action_panel.visible=night.phase!="panic_pending"
 	if night.phase=="panic_pending":
-		alert_label.text="СВЕТ ПОГАС"
-		timer_label.text="Страх достиг предела"
+		set_display(alert_label,"СВЕТ ПОГАС")
+		set_display(timer_label,"Страх достиг предела")
 		tv_body.hide()
 		close_phone_panel()
 		for nav in nav_buttons: nav.disabled=true
@@ -1559,7 +1561,7 @@ func _process(delta:float) -> void:
 			tv_mat.set_shader_parameter("news_frame",3 if broadcast_time<6.0 else 0)
 		elif broadcast_page==1:
 			tv_mat.set_shader_parameter("news_frame",0 if broadcast_time<4.0 else 2)
-		if broadcast_page>=0 and broadcast_time>maxf(9.6,float(broadcast_lines[broadcast_page].length())/13.0+1.0):
+		if broadcast_page>=0 and broadcast_time>maxf(9.6,float(maxi(broadcast_lines[broadcast_page].length(),Locale.t(broadcast_lines[broadcast_page]).length()))/13.0+1.0):
 			next_broadcast()
 		return
 	if state=="panic":
@@ -1648,7 +1650,7 @@ func _process(delta:float) -> void:
 		var cell:=bath_scene()
 		if current_scene_index!=cell: set_scene(cell,false)
 		mirror_writing.visible=bath_focus==0 and night.mirror_left>0 and night.phase!="panic_pending"
-		mirror_writing.rebuild(night.mirror_text)
+		mirror_writing.rebuild(Locale.t(night.mirror_text))
 		room_mat.set_shader_parameter("wipe_mask",mirror_writing.wipe_texture)
 		room_mat.set_shader_parameter("wipe_progress",clampf((night.mirror_total-night.mirror_left)/6.5,0,1))
 		room_mat.set_shader_parameter("wipe_alpha",night.mirror_alpha())
@@ -1791,3 +1793,24 @@ func show_clock()->void:
 	label(overlay,Rect2(474,555,332,67),night.clock(),44,INK,true)
 	button(overlay,Rect2(976,601,186,55),"НАЗАД",resume_pause)
 
+
+func set_display(node:Control, raw:String)->void:
+	if node.has_meta("raw_text") and node.get_meta("raw_text")==raw and node.get_meta("display_lang","")==Locale.language:
+		return
+	node.set_meta("raw_text",raw)
+	node.set_meta("display_lang",Locale.language)
+	node.text=Locale.t(raw)
+
+func relocalize(node:Node)->void:
+	if node is Control and node.has_meta("raw_text"):
+		set_display(node,node.get_meta("raw_text"))
+	for child in node.get_children():
+		if not child.is_queued_for_deletion(): relocalize(child)
+
+func choose_language(value:String)->void:
+	prefs.values.language=value
+	prefs.save()
+	Locale.set_language(value)
+	relocalize(self)
+	if is_instance_valid(mirror_writing): mirror_writing.rebuild(Locale.t(night.mirror_text))
+	render_settings()

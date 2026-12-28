@@ -80,16 +80,17 @@ jobs:
           godot --headless --path . --script tests/test_game.gd
           godot --headless --path . --script tests/test_cinematic.gd
           godot --headless --path . --script tests/test_return_091.gd
+          godot --headless --path . --script tests/test_international_092.gd
       - name: Export signed debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug Android build/dont-open-alpha-0.9.1.apk
-          test -s build/dont-open-alpha-0.9.1.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/dont-open-alpha-0.9.1.apk
+          godot --headless --path . --export-debug Android build/dont-open-alpha-0.9.2.apk
+          test -s build/dont-open-alpha-0.9.2.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/dont-open-alpha-0.9.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: dont-open-alpha-0.9.1-apk
-          path: build/dont-open-alpha-0.9.1.apk
+          name: dont-open-alpha-0.9.2-apk
+          path: build/dont-open-alpha-0.9.2.apk
           if-no-files-found: error
           retention-days: 14
       - name: Stage official SDK signing tool
@@ -101,3 +102,20 @@ jobs:
           path: build/apksigner.jar
           if-no-files-found: error
           retention-days: 2
+
+      - name: Render real gameplay screenshots and cover
+        continue-on-error: true
+        run: |
+          set -e
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+          timeout 90 env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 1280x720 --script tests/capture_092.gd
+          test -s build/press/cover.png
+          test "$(find build/press -name '0*.png' | wc -l)" -eq 5
+      - name: Save private review materials
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dont-open-092-press-images
+          path: build/press/
+          if-no-files-found: warn
+          retention-days: 14

@@ -10,7 +10,7 @@ func load_all() -> void:
 	for key in DEFAULTS:
 		values[key]=cfg.get_value("settings",key,DEFAULTS[key])
 	endings=cfg.get_value("progress","endings",{})
-	values.language="ru"
+	if not values.language in ["ru","en"]: values.language="ru"
 func save() -> void:
 	var cfg:=ConfigFile.new()
 	for key in values: cfg.set_value("settings",key,values[key])
