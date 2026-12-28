@@ -21,6 +21,9 @@ func run()->void:
 	await process_frame
 	g.set_process(false)
 	g.muted=true
+	if is_instance_valid(g.intro_scene):
+		g.intro_scene.finish()
+		await process_frame
 	g.prefs.values.language="en"
 	Locale.set_language("en")
 	g.relocalize(g)
@@ -77,8 +80,8 @@ func run()->void:
 	root.add_child(viewport)
 	var bg:=TextureRect.new()
 	bg.texture=load("res://assets/brand/icon_source.webp")
-	bg.size=Vector2(630,500)
 	bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	bg.size=Vector2(630,500)
 	bg.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	viewport.add_child(bg)
 	var shade:=ColorRect.new()
